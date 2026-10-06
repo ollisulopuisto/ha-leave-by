@@ -46,10 +46,19 @@ def render(t, **ctx):
 # --- structure
 check("trigger", bp["triggers"][0]["minutes"], "/5")
 for need in ("calendars", "person", "notify_service", "speech_action", "phone_lead_min", "speech_lead_min",
-             "buffer_min", "horizon_min", "exclude_exact", "router", "language", "ignore_locations", "exclude_keywords"):
+             "buffer_min", "horizon_min", "exclude_exact", "ignore_entity", "always_bike_entity", "never_bike_entity", "phone_lead_entity", "speech_lead_entity", "buffer_entity", "horizon_entity", "router", "language", "ignore_locations", "exclude_keywords"):
     check(f"input {need}", need in bp["blueprint"]["input"], True)
 check("package script", "leave_by_travel_time" in pkg["script"], True)
 check("package rest", sorted(pkg["rest_command"]), ["leave_by_geocode", "leave_by_route"])
+
+# --- number helpers override the fixed inputs when set
+bv = bp["variables"]
+check("lead from helper", render(bv["phone_lead"], phone_lead_entity="input_number.p", phone_lead_fixed=15, states=lambda e: "20.0", has_value=lambda e: True), "20")
+check("lead fixed when no helper", render(bv["phone_lead"], phone_lead_entity="", phone_lead_fixed=15, states=lambda e: "20.0", has_value=lambda e: True), "15")
+check("helper unavailable falls back", render(bv["phone_lead"], phone_lead_entity="input_number.p", phone_lead_fixed=15, states=lambda e: "unavailable", has_value=lambda e: False), "15")
+
+check("text from helper", render(bv["ignore_raw"], ignore_entity="input_text.i", ignore_raw_fixed="zoom", states=lambda e: "home, zoom", has_value=lambda e: True), "home, zoom")
+check("text fixed", render(bv["ignore_raw"], ignore_entity="", ignore_raw_fixed="zoom", states=lambda e: "x", has_value=lambda e: True), "zoom")
 
 # --- event filter
 v = bp["actions"][1]["variables"]["events"]

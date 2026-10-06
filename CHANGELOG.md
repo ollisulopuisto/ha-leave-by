@@ -6,3 +6,6 @@
 
 ## [v26.10.06.2] - 2026-10-06
 - Added "skip titles exactly" input (e.g. school subjects).
+
+## [v26.10.06.3] - 2026-10-06
+- Optional helper entities override lead times, buffer, horizon and keyword lists (dashboard-editable).

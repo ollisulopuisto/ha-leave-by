@@ -42,6 +42,15 @@ blueprint:
           min: 0
           max: 120
           unit_of_measurement: min
+    phone_lead_entity:
+      name: Phone notification lead (helper, optional)
+      description: An input_number that overrides the fixed value above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain:
+          - input_number
+          - number
     speech_action:
       name: Announcement action
       description: >-
@@ -58,6 +67,15 @@ blueprint:
           min: 0
           max: 120
           unit_of_measurement: min
+    speech_lead_entity:
+      name: Announcement lead (helper, optional)
+      description: An input_number that overrides the fixed value above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain:
+          - input_number
+          - number
     buffer_min:
       name: Arrive this many minutes before the event starts
       default: 10
@@ -66,6 +84,15 @@ blueprint:
           min: 0
           max: 120
           unit_of_measurement: min
+    buffer_entity:
+      name: Arrival buffer (helper, optional)
+      description: An input_number that overrides the fixed value above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain:
+          - input_number
+          - number
     horizon_min:
       name: Look ahead
       description: Only events starting within this many minutes are handled
@@ -75,6 +102,15 @@ blueprint:
           min: 15
           max: 360
           unit_of_measurement: min
+    horizon_entity:
+      name: Look ahead (helper, optional)
+      description: An input_number that overrides the fixed value above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain:
+          - input_number
+          - number
     router:
       name: Digitransit router
       description: hsl = Helsinki region, waltti = other cities, finland = nationwide
@@ -106,6 +142,13 @@ blueprint:
       default: "zoom, teams, meet.google, skype, online, remote"
       selector:
         text:
+    ignore_entity:
+      name: Ignore locations (helper, optional)
+      description: An input_text that overrides the fixed list above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain: input_text
     exclude_keywords:
       name: Skip events whose title contains
       description: Comma separated, e.g. "school, lesson"
@@ -125,11 +168,25 @@ blueprint:
       default: ""
       selector:
         text:
+    always_bike_entity:
+      name: Always bike keywords (helper, optional)
+      description: An input_text that overrides the fixed list above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain: input_text
     never_bike_keywords:
       name: Never bike when title or location contains
       default: ""
       selector:
         text:
+    never_bike_entity:
+      name: Never bike keywords (helper, optional)
+      description: An input_text that overrides the fixed list above, so it can be changed from a dashboard.
+      default: ""
+      selector:
+        entity:
+          domain: input_text
     tag_bike:
       name: Tag in the event title/description that forces bike
       default: "#bike"
@@ -148,18 +205,32 @@ variables:
   person: !input person
   require_home: !input require_home
   notify_service: !input notify_service
-  phone_lead: !input phone_lead_min
-  speech_lead: !input speech_lead_min
-  buffer: !input buffer_min
-  horizon: !input horizon_min
+  phone_lead_fixed: !input phone_lead_min
+  phone_lead_entity: !input phone_lead_entity
+  phone_lead: "{{ states(phone_lead_entity) | int(phone_lead_fixed) if phone_lead_entity and has_value(phone_lead_entity) else phone_lead_fixed }}"
+  speech_lead_fixed: !input speech_lead_min
+  speech_lead_entity: !input speech_lead_entity
+  speech_lead: "{{ states(speech_lead_entity) | int(speech_lead_fixed) if speech_lead_entity and has_value(speech_lead_entity) else speech_lead_fixed }}"
+  buffer_fixed: !input buffer_min
+  buffer_entity: !input buffer_entity
+  buffer: "{{ states(buffer_entity) | int(buffer_fixed) if buffer_entity and has_value(buffer_entity) else buffer_fixed }}"
+  horizon_fixed: !input horizon_min
+  horizon_entity: !input horizon_entity
+  horizon: "{{ states(horizon_entity) | int(horizon_fixed) if horizon_entity and has_value(horizon_entity) else horizon_fixed }}"
   router: !input router
   language: !input language
   memory: !input memory
-  ignore_raw: !input ignore_locations
+  ignore_raw_fixed: !input ignore_locations
+  ignore_entity: !input ignore_entity
+  ignore_raw: "{{ states(ignore_entity) if ignore_entity and has_value(ignore_entity) else ignore_raw_fixed }}"
   exclude_raw: !input exclude_keywords
   exact_raw: !input exclude_exact
-  bike_raw: !input always_bike_keywords
-  nobike_raw: !input never_bike_keywords
+  bike_raw_fixed: !input always_bike_keywords
+  always_bike_entity: !input always_bike_entity
+  bike_raw: "{{ states(always_bike_entity) if always_bike_entity and has_value(always_bike_entity) else bike_raw_fixed }}"
+  nobike_raw_fixed: !input never_bike_keywords
+  never_bike_entity: !input never_bike_entity
+  nobike_raw: "{{ states(never_bike_entity) if never_bike_entity and has_value(never_bike_entity) else nobike_raw_fixed }}"
   tag_bike: !input tag_bike
   tag_transit: !input tag_transit
   ignore_list: "{{ ignore_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
