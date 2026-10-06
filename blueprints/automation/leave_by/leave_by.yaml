@@ -112,6 +112,14 @@ blueprint:
       default: ""
       selector:
         text:
+    exclude_exact:
+      name: Skip events whose title is exactly one of these
+      description: >-
+        Comma separated; a title with "/" is split and skipped if any part matches
+        (e.g. school subjects "matematiikka, biologia").
+      default: ""
+      selector:
+        text:
     always_bike_keywords:
       name: Always bike when title or location contains
       default: ""
@@ -149,12 +157,14 @@ variables:
   memory: !input memory
   ignore_raw: !input ignore_locations
   exclude_raw: !input exclude_keywords
+  exact_raw: !input exclude_exact
   bike_raw: !input always_bike_keywords
   nobike_raw: !input never_bike_keywords
   tag_bike: !input tag_bike
   tag_transit: !input tag_transit
   ignore_list: "{{ ignore_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
   exclude_list: "{{ exclude_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
+  exact_list: "{{ exact_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
   bike_list: "{{ bike_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
   nobike_list: "{{ nobike_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
   words:
@@ -217,6 +227,7 @@ actions:
       {% set skip = namespace(s=false) %}
       {% for o in ignore_list %}{% if o in place %}{% set skip.s = true %}{% endif %}{% endfor %}
       {% for o in exclude_list %}{% if o in name %}{% set skip.s = true %}{% endif %}{% endfor %}
+      {% for part in name.split('/') %}{% if (part | trim) in exact_list %}{% set skip.s = true %}{% endif %}{% endfor %}
       {% if place and 'T' in (e.start | string) and not skip.s %}{% set ns.l = ns.l + [e] %}{% endif %}
       {% endfor %}{% endfor %}
       {{ ns.l | sort(attribute='start') }}

@@ -46,7 +46,7 @@ def render(t, **ctx):
 # --- structure
 check("trigger", bp["triggers"][0]["minutes"], "/5")
 for need in ("calendars", "person", "notify_service", "speech_action", "phone_lead_min", "speech_lead_min",
-             "buffer_min", "horizon_min", "router", "language", "ignore_locations", "exclude_keywords"):
+             "buffer_min", "horizon_min", "exclude_exact", "router", "language", "ignore_locations", "exclude_keywords"):
     check(f"input {need}", need in bp["blueprint"]["input"], True)
 check("package script", "leave_by_travel_time" in pkg["script"], True)
 check("package rest", sorted(pkg["rest_command"]), ["leave_by_geocode", "leave_by_route"])
@@ -55,8 +55,9 @@ check("package rest", sorted(pkg["rest_command"]), ["leave_by_geocode", "leave_b
 v = bp["actions"][1]["variables"]["events"]
 ev = lambda s, loc, start="2026-10-06T14:00:00+03:00": {"summary": s, "location": loc, "start": start}
 agenda = {"calendar.a": {"events": [ev("Dentist", "Mannerheimintie 1"), ev("Zoom call", "zoom.us/j/1"),
-                                    ev("School day", "Koulu"), ev("All day", "X", "2026-10-06"), ev("Home thing", "")]}}
-out = render(v, agenda=agenda, ignore_list=["zoom"], exclude_list=["school"])
+                                    ev("School day", "Koulu"), ev("Matematiikka / Biologia", "Koulu"), ev("All day", "X", "2026-10-06"), ev("Home thing", "")]}}
+out = render(v, agenda=agenda, ignore_list=["zoom"], exclude_list=["school"], exact_list=["matematiikka", "biologia"])
+check("exact", "Matematiikka" not in out, True)
 check("filter", "Dentist" in out and "Zoom" not in out and "School" not in out and "All day" not in out and "Home" not in out, True)
 
 # --- message building (variables of the per-event step)
