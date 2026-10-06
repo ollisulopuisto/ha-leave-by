@@ -1,0 +1,308 @@
+blueprint:
+  name: Leave-by notifications for calendar events
+  description: >-
+    Looks at upcoming calendar events that have a location, asks Digitransit (HSL / Waltti / Finland) how long
+    it takes to get there by public transport and bike, and tells you when to leave: a silent phone
+    notification and a spoken announcement, each a chosen number of minutes before it is time to go.
+    Requires the `leave_by` package (packages/leave_by.yaml) from this repository.
+  domain: automation
+  author: ollisulopuisto
+  input:
+    calendars:
+      name: Calendars
+      description: Calendars to watch
+      selector:
+        entity:
+          domain: calendar
+          multiple: true
+    person:
+      name: Person
+      description: Whose phone and presence this is for. Leave empty to ignore presence.
+      default: ""
+      selector:
+        entity:
+          domain: person
+    require_home:
+      name: Only when the person is home
+      description: Skip everything while away (the announcement is always skipped when away).
+      default: true
+      selector:
+        boolean:
+    notify_service:
+      name: Phone notification service
+      description: Notify action name without the "notify." prefix, e.g. mobile_app_my_phone. Empty = no phone notification.
+      default: ""
+      selector:
+        text:
+    phone_lead_min:
+      name: Phone notification, minutes before leaving
+      default: 15
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: min
+    speech_action:
+      name: Announcement action
+      description: >-
+        Actions that speak the announcement. Use the variable {{ message }} (and {{ title }}),
+        e.g. assist_satellite.announce or tts.speak. Empty = no announcement.
+      default: []
+      selector:
+        action:
+    speech_lead_min:
+      name: Announcement, minutes before leaving
+      default: 15
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: min
+    buffer_min:
+      name: Arrive this many minutes before the event starts
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: min
+    horizon_min:
+      name: Look ahead
+      description: Only events starting within this many minutes are handled
+      default: 120
+      selector:
+        number:
+          min: 15
+          max: 360
+          unit_of_measurement: min
+    router:
+      name: Digitransit router
+      description: hsl = Helsinki region, waltti = other cities, finland = nationwide
+      default: hsl
+      selector:
+        select:
+          options:
+          - hsl
+          - waltti
+          - finland
+    language:
+      name: Message language
+      default: en
+      selector:
+        select:
+          options:
+          - en
+          - fi
+    memory:
+      name: Memory helper
+      description: The input_text created by the package (input_text.leave_by_memory). One per automation.
+      default: input_text.leave_by_memory
+      selector:
+        entity:
+          domain: input_text
+    ignore_locations:
+      name: Ignore locations containing
+      description: Comma separated, e.g. "home, kotona, zoom, teams"
+      default: "zoom, teams, meet.google, skype, online, remote"
+      selector:
+        text:
+    exclude_keywords:
+      name: Skip events whose title contains
+      description: Comma separated, e.g. "school, lesson"
+      default: ""
+      selector:
+        text:
+    always_bike_keywords:
+      name: Always bike when title or location contains
+      default: ""
+      selector:
+        text:
+    never_bike_keywords:
+      name: Never bike when title or location contains
+      default: ""
+      selector:
+        text:
+    tag_bike:
+      name: Tag in the event title/description that forces bike
+      default: "#bike"
+      selector:
+        text:
+    tag_transit:
+      name: Tag in the event title/description that forces public transport
+      default: "#transit"
+      selector:
+        text:
+
+mode: single
+
+variables:
+  calendars: !input calendars
+  person: !input person
+  require_home: !input require_home
+  notify_service: !input notify_service
+  phone_lead: !input phone_lead_min
+  speech_lead: !input speech_lead_min
+  buffer: !input buffer_min
+  horizon: !input horizon_min
+  router: !input router
+  language: !input language
+  memory: !input memory
+  ignore_raw: !input ignore_locations
+  exclude_raw: !input exclude_keywords
+  bike_raw: !input always_bike_keywords
+  nobike_raw: !input never_bike_keywords
+  tag_bike: !input tag_bike
+  tag_transit: !input tag_transit
+  ignore_list: "{{ ignore_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
+  exclude_list: "{{ exclude_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
+  bike_list: "{{ bike_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
+  nobike_list: "{{ nobike_raw.split(',') | map('trim') | reject('eq', '') | map('lower') | list }}"
+  words:
+    en:
+      leave_in: "Leave in {t} ({at})."
+      leave_now: "Leave now ({at})."
+      line: "{vehicle} {line} departs from {stop} at {departs}, trip {dur}, arrive {arrive}."
+      bike: "By bike, trip {dur}, arrive {arrive}."
+      starts: "{title} starts at {start}."
+      speak_in: "Time to leave in {t}."
+      speak_now: "Leave now."
+      title: "{title} at {start}"
+      h: "h"
+      min: "min"
+      hour_one: "hour"
+      hour_many: "hours"
+      minute_one: "minute"
+      minute_many: "minutes"
+      vehicles: {BUS: Bus, TRAM: Tram, SUBWAY: Metro, RAIL: Train, FERRY: Ferry}
+    fi:
+      leave_in: "Lähde {t} päästä ({at})."
+      leave_now: "Lähde nyt ({at})."
+      line: "{vehicle} {line} lähtee pysäkiltä {stop} {departs}, matka {dur}, perillä {arrive}."
+      bike: "Pyörällä, matka {dur}, perillä {arrive}."
+      starts: "{title} alkaa kello {start}."
+      speak_in: "Lähtöön {t}."
+      speak_now: "Lähde nyt."
+      title: "{title} klo {start}"
+      h: "h"
+      min: "min"
+      hour_one: "tunti"
+      hour_many: "tuntia"
+      minute_one: "minuutti"
+      minute_many: "minuuttia"
+      vehicles: {BUS: Bussi, TRAM: Raitiovaunu, SUBWAY: Metro, RAIL: Juna, FERRY: Lautta}
+  w: "{{ words[language] if language in words else words['en'] }}"
+
+triggers:
+- trigger: time_pattern
+  minutes: /5
+
+conditions:
+- condition: template
+  value_template: "{{ not require_home or not person or is_state(person, 'home') }}"
+
+actions:
+- action: calendar.get_events
+  target:
+    entity_id: !input calendars
+  data:
+    duration:
+      hours: 6
+  response_variable: agenda
+- variables:
+    events: >-
+      {% set ns = namespace(l=[]) %}
+      {% for cal in agenda.values() %}{% for e in cal.events %}
+      {% set place = (e.location | default('', true)) | string | trim | lower %}
+      {% set name = (e.summary | default('', true)) | string | lower %}
+      {% set skip = namespace(s=false) %}
+      {% for o in ignore_list %}{% if o in place %}{% set skip.s = true %}{% endif %}{% endfor %}
+      {% for o in exclude_list %}{% if o in name %}{% set skip.s = true %}{% endif %}{% endfor %}
+      {% if place and 'T' in (e.start | string) and not skip.s %}{% set ns.l = ns.l + [e] %}{% endif %}
+      {% endfor %}{% endfor %}
+      {{ ns.l | sort(attribute='start') }}
+- repeat:
+    for_each: "{{ events }}"
+    sequence:
+    - variables:
+        start_dt: "{{ as_datetime(repeat.item.start) }}"
+        start_hm: "{{ start_dt | as_local | as_timestamp | timestamp_custom('%H:%M') }}"
+        key: "{{ start_hm }}{{ (repeat.item.summary | string)[:10] }}"
+        until_start: "{{ ((start_dt - now()).total_seconds() / 60) | round(0) | int }}"
+        remembered: "{{ states(memory) if has_value(memory) else '' }}"
+        mode_pref: >-
+          {% set tags = ((repeat.item.summary | default('')) ~ ' ' ~ (repeat.item.description | default(''))) | lower %}
+          {% set hay = ((repeat.item.summary | default('')) ~ ' ' ~ (repeat.item.location | default(''))) | lower %}
+          {% set ns = namespace(no=false, yes=false) %}
+          {% for k in nobike_list %}{% if k in hay %}{% set ns.no = true %}{% endif %}{% endfor %}
+          {% for k in bike_list %}{% if k in hay %}{% set ns.yes = true %}{% endif %}{% endfor %}
+          {% if tag_transit and tag_transit | lower in tags %}transit{% elif tag_bike and tag_bike | lower in tags %}bike{% elif ns.no %}transit{% elif ns.yes %}bike{% else %}auto{% endif %}
+        handle: "{{ 0 < until_start <= horizon | int(120) and ('S|' ~ key) not in remembered }}"
+    - if:
+      - condition: template
+        value_template: "{{ handle }}"
+      then:
+      - action: script.leave_by_travel_time
+        data:
+          address: "{{ repeat.item.location }}"
+          arrival: "{{ (start_dt - timedelta(minutes=buffer | int(10))).isoformat() }}"
+          prefer: "{{ mode_pref }}"
+          router: "{{ router }}"
+        response_variable: trip
+        continue_on_error: true
+      - variables:
+          until_leave: >-
+            {{ ((today_at(trip.leave_at) - now()).total_seconds() / 60) | round(0) | int if trip is defined and trip and trip.leave_at else none }}
+          until_leave_text: >-
+            {% if until_leave is none %}{% elif until_leave >= 60 %}{{ until_leave // 60 }} {{ w.h }}{% if until_leave % 60 %} {{ until_leave % 60 }} {{ w.min }}{% endif %}{% else %}{{ until_leave }} {{ w.min }}{% endif %}
+          until_leave_speech: >-
+            {% if until_leave is none %}{% elif until_leave >= 60 %}{{ until_leave // 60 }} {{ w.hour_one if until_leave // 60 == 1 else w.hour_many }}{% if until_leave % 60 %} {{ until_leave % 60 }} {{ w.minute_one if until_leave % 60 == 1 else w.minute_many }}{% endif %}{% else %}{{ until_leave }} {{ w.minute_one if until_leave == 1 else w.minute_many }}{% endif %}
+          trip_text: >-
+            {% if until_leave is none or trip.travel_min is not defined %}{% elif trip.travel_min | int(0) >= 60 %}{{ trip.travel_min | int(0) // 60 }} {{ w.h }}{% if trip.travel_min | int(0) % 60 %} {{ trip.travel_min | int(0) % 60 }} {{ w.min }}{% endif %}{% else %}{{ trip.travel_min }} {{ w.min }}{% endif %}
+          phone_due: >-
+            {{ until_leave is not none and until_leave <= phone_lead | int(15)
+               and notify_service != ''
+               and ('P|' ~ key ~ '|' ~ trip.leave_at) not in remembered }}
+          speech_due: >-
+            {{ until_leave is not none and until_leave <= speech_lead | int(15)
+               and ('S|' ~ key) not in remembered
+               and (not person or is_state(person, 'home')) }}
+          title: "{{ w.title.format(title=repeat.item.summary, start=start_hm) }}"
+          route_text: >-
+            {% if trip.best == 'transit' and trip.transit_line %}{{ w.line.format(vehicle=w.vehicles.get(trip.transit_vehicle, trip.transit_vehicle), line=trip.transit_line, stop=trip.transit_stop, departs=trip.transit_departs_at, dur=trip_text, arrive=trip.arrive_at) }}{% elif trip.best == 'bike' %}{{ w.bike.format(dur=trip_text, arrive=trip.arrive_at) }}{% endif %}
+          message: >-
+            {% if until_leave is not none %}{% if until_leave > 0 %}{{ w.leave_in.format(t=until_leave_text, at=trip.leave_at) }}{% else %}{{ w.leave_now.format(at=trip.leave_at) }}{% endif %} {{ route_text }}{% endif %}
+          speech: >-
+            {% if until_leave is not none %}{{ w.starts.format(title=repeat.item.summary, start=start_hm) }} {{ route_text }} {% if until_leave > 0 %}{{ w.speak_in.format(t=until_leave_speech) }}{% else %}{{ w.speak_now }}{% endif %}{% endif %}
+      - if:
+        - condition: template
+          value_template: "{{ phone_due }}"
+        then:
+        - action: "notify.{{ notify_service }}"
+          continue_on_error: true
+          data:
+            title: "{{ title }}"
+            message: "{{ message }}"
+            data:
+              tag: "leave-by-{{ key | slugify }}"
+              push:
+                sound: none
+                interruption-level: passive
+              channel: leave_by
+              importance: low
+        - action: input_text.set_value
+          target:
+            entity_id: !input memory
+          data:
+            value: "{{ ('P|' ~ key ~ '|' ~ trip.leave_at ~ ',' ~ remembered)[:250] }}"
+      - if:
+        - condition: template
+          value_template: "{{ speech_due }}"
+        then:
+        - variables:
+            message: "{{ speech }}"
+        - sequence: !input speech_action
+        - action: input_text.set_value
+          target:
+            entity_id: !input memory
+          data:
+            value: "{{ ('S|' ~ key ~ ',' ~ (states(memory) if has_value(memory) else ''))[:250] }}"

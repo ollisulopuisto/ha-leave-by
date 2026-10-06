@@ -1,0 +1,184 @@
+# ha-leave-by: calendar "when do I have to leave" notifications (Finland: HSL / Digitransit + bike)
+#
+# This package creates everything the blueprint needs:
+#   - input_text.leave_by_memory   (which notices were already sent; do not edit)
+#   - rest_command.leave_by_geocode / leave_by_route   (Digitransit geocoding + journey planner)
+#   - script.leave_by_travel_time  (address + arrival time -> transit / bike times and real departure times)
+#
+# Install: copy to <config>/packages/leave_by.yaml, make sure configuration.yaml has
+#   homeassistant:
+#     packages: !include_dir_named packages
+# and put your Digitransit key into secrets.yaml:   digitransit_api_key: <key>
+# (free key: https://digitransit.fi/en/developers/  ->  "API keys")
+# Restart Home Assistant (new rest_commands need a restart), then create the automation from the blueprint.
+
+input_text:
+  leave_by_memory:
+    name: Leave-by notifications (memory, do not edit)
+    icon: mdi:memory
+    max: 255
+
+rest_command:
+  # Address -> coordinates. lat/lon bias the search towards your home.
+  leave_by_geocode:
+    url: >-
+      https://api.digitransit.fi/geocoding/v1/search?text={{ query | urlencode }}&size=1&boundary.country=FIN&focus.point.lat={{ lat }}&focus.point.lon={{ lon }}
+    method: GET
+    headers:
+      digitransit-subscription-key: !secret digitransit_api_key
+    timeout: 15
+  # Journey planner (OpenTripPlanner). mode: TRANSIT (walk + public transport) or BICYCLE.
+  # router: hsl (Helsinki region), waltti (other cities), finland (nationwide).
+  # date YYYY-MM-DD and time HH:MM:SS are local arrival time.
+  leave_by_route:
+    url: "https://api.digitransit.fi/routing/v2/{{ router }}/gtfs/v1"
+    method: POST
+    headers:
+      digitransit-subscription-key: !secret digitransit_api_key
+    content_type: application/json
+    timeout: 20
+    payload: >-
+      {% set modes = '{mode: WALK}, {mode: TRANSIT}' if mode == 'TRANSIT' else '{mode: BICYCLE}' %}
+      {{ {"query": "{ plan(from: {lat: " ~ lat1 ~ ", lon: " ~ lon1 ~ "}, to: {lat: " ~ lat2 ~ ", lon: " ~ lon2 ~ "}, date: \"" ~ date ~ "\", time: \"" ~ time ~ "\", arriveBy: true, transportModes: [" ~ modes ~ "], numItineraries: 1) { itineraries { duration start end legs { mode from { name } start { scheduledTime } route { shortName } } } } }"} | to_json }}
+
+script:
+  leave_by_travel_time:
+    alias: Leave-by - travel time
+    icon: mdi:bus-clock
+    description: >-
+      Geocodes an address, asks Digitransit for a public transport and a bike route from your home that arrives by
+      the given time, and returns the times. Response: transit_min, bike_min, best (transit | bike | empty), travel_min,
+      leave_at, arrive_at (HH:MM), transit_leave_at, transit_departs_at, transit_arrives_at, transit_line,
+      transit_vehicle (BUS, TRAM, SUBWAY, RAIL, FERRY), transit_stop, bike_leave_at, dest_lat, dest_lon, or {error}.
+    mode: parallel
+    fields:
+      address:
+        description: Address or place name
+        required: true
+        selector:
+          text:
+      arrival:
+        description: Time by which you need to be there
+        required: true
+        selector:
+          datetime:
+      prefer:
+        description: auto = the faster one, bike = bike, transit = public transport (the other one is used if the preferred has no route)
+        default: auto
+        selector:
+          select:
+            options:
+            - auto
+            - bike
+            - transit
+      router:
+        description: Digitransit router, hsl for the Helsinki region, waltti for other cities, finland nationwide
+        default: hsl
+        selector:
+          select:
+            options:
+            - hsl
+            - waltti
+            - finland
+    sequence:
+    - variables:
+        home_lat: "{{ state_attr('zone.home', 'latitude') }}"
+        home_lon: "{{ state_attr('zone.home', 'longitude') }}"
+        use_router: "{{ router | default('hsl', true) }}"
+    - action: rest_command.leave_by_geocode
+      data:
+        query: "{{ address | replace('\n', ', ') | trim }}"
+        lat: "{{ home_lat }}"
+        lon: "{{ home_lon }}"
+      response_variable: geo
+      continue_on_error: true
+    - if:
+      - condition: template
+        value_template: "{{ geo is not defined or (geo.content.features | default([]) | length) == 0 }}"
+      then:
+      - variables:
+          not_found:
+            error: address not found
+      - stop: address not found
+        response_variable: not_found
+    - variables:
+        dest_lon: "{{ geo.content.features[0].geometry.coordinates[0] }}"
+        dest_lat: "{{ geo.content.features[0].geometry.coordinates[1] }}"
+        date: "{{ (as_datetime(arrival) | as_local).strftime('%Y-%m-%d') }}"
+        time: "{{ (as_datetime(arrival) | as_local).strftime('%H:%M:%S') }}"
+    - action: rest_command.leave_by_route
+      data:
+        router: "{{ use_router }}"
+        mode: TRANSIT
+        lat1: "{{ home_lat }}"
+        lon1: "{{ home_lon }}"
+        lat2: "{{ dest_lat }}"
+        lon2: "{{ dest_lon }}"
+        date: "{{ date }}"
+        time: "{{ time }}"
+      response_variable: transit
+      continue_on_error: true
+    - action: rest_command.leave_by_route
+      data:
+        router: "{{ use_router }}"
+        mode: BICYCLE
+        lat1: "{{ home_lat }}"
+        lon1: "{{ home_lon }}"
+        lat2: "{{ dest_lat }}"
+        lon2: "{{ dest_lon }}"
+        date: "{{ date }}"
+        time: "{{ time }}"
+      response_variable: bike
+      continue_on_error: true
+    - variables:
+        transit_minutes: >-
+          {% set i = (transit.content.data.plan.itineraries | default([])) if transit is defined else [] %}
+          {{ ((i[0].duration | int(0) / 60) | round(0, 'ceil') | int) if i | length > 0 else none }}
+        bike_minutes: >-
+          {% set i = (bike.content.data.plan.itineraries | default([])) if bike is defined else [] %}
+          {{ ((i[0].duration | int(0) / 60) | round(0, 'ceil') | int) if i | length > 0 else none }}
+        best: >-
+          {% set k = prefer | default('auto', true) %}
+          {% if transit_minutes is none and bike_minutes is none %}{% elif k == 'bike' and bike_minutes is not none %}bike
+          {% elif k == 'transit' and transit_minutes is not none %}transit
+          {% elif bike_minutes is none %}transit
+          {% elif transit_minutes is none %}bike{% elif bike_minutes <= transit_minutes %}bike{% else %}transit{% endif %}
+        travel_minutes: >-
+          {% if best == 'bike' %}{{ bike_minutes }}{% elif best == 'transit' %}{{ transit_minutes }}{% endif %}
+    - variables:
+        t_itin: >-
+          {% set l = (transit.content.data.plan.itineraries | default([])) if transit is defined else [] %}
+          {{ l[0] if l | length > 0 else none }}
+        t_leg: >-
+          {% set l = (t_itin.legs | rejectattr('mode', 'eq', 'WALK') | list) if t_itin else [] %}
+          {{ l[0] if l | length > 0 else none }}
+        transit_leave_at: "{{ (as_datetime(t_itin.start) | as_local).strftime('%H:%M') if t_itin else none }}"
+        transit_arrives_at: "{{ (as_datetime(t_itin.end) | as_local).strftime('%H:%M') if t_itin else none }}"
+        transit_departs_at: "{{ (as_datetime(t_leg.start.scheduledTime) | as_local).strftime('%H:%M') if t_leg else none }}"
+        transit_line: "{{ t_leg.route.shortName | string if t_leg and t_leg.route else none }}"
+        transit_vehicle: "{{ t_leg.mode if t_leg else none }}"
+        transit_stop: "{{ t_leg.from.name if t_leg else none }}"
+        bike_leave_at: "{{ ((as_datetime(arrival) - timedelta(minutes=bike_minutes)) | as_local).strftime('%H:%M') if bike_minutes is not none else none }}"
+        leave_at: >-
+          {% if best == 'transit' %}{{ transit_leave_at }}{% elif best == 'bike' %}{{ bike_leave_at }}{% else %}{{ none }}{% endif %}
+        arrive_at: >-
+          {% if best == 'transit' %}{{ transit_arrives_at }}{% elif best == 'bike' %}{{ (as_datetime(arrival) | as_local).strftime('%H:%M') }}{% else %}{{ none }}{% endif %}
+    - variables:
+        result:
+          transit_min: "{{ transit_minutes }}"
+          bike_min: "{{ bike_minutes }}"
+          best: "{{ best }}"
+          travel_min: "{{ travel_minutes }}"
+          leave_at: "{{ leave_at }}"
+          arrive_at: "{{ arrive_at }}"
+          transit_leave_at: "{{ transit_leave_at }}"
+          transit_departs_at: "{{ transit_departs_at }}"
+          transit_arrives_at: "{{ transit_arrives_at }}"
+          transit_line: "{{ transit_line }}"
+          transit_vehicle: "{{ transit_vehicle }}"
+          transit_stop: "{{ transit_stop }}"
+          bike_leave_at: "{{ bike_leave_at }}"
+          dest_lat: "{{ dest_lat }}"
+          dest_lon: "{{ dest_lon }}"
+    - stop: done
+      response_variable: result
