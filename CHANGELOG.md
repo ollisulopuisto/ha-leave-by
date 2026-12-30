@@ -1,11 +1,41 @@
 # Changelog
 
-## [v26.10.06.1] - 2026-10-06
-- First version: package (Digitransit geocoding/routing, travel-time script) and a configurable blueprint
-  (silent phone notice + spoken announcement, presence, keyword/tag mode selection, fi/en messages).
+All notable changes to this project will be documented in this file.
 
-## [v26.10.06.2] - 2026-10-06
-- Added "skip titles exactly" input (e.g. school subjects).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Calendar Versioning (CalVer)](https://calver.org/) (`vYY.MM.DD.N`).
+
+## [v26.12.30.5] - 2026-12-30
+
+### Added
+- Native Home Assistant custom integration under `custom_components/leave_by/` for HACS / Marketplace submission (no manual YAML package or blueprint import required).
+- UI `ConfigFlow` (Digitransit API key validation, router, language, calendars, presence, notifications, timing) and menu-based `OptionsFlow` (including keyword filters, tags, optional helper entity overrides, and API key updates).
+- `leave_by.travel_time` action returning transit and bike route options from `zone.home`.
+- Persistent per-entry memory using Home Assistant `Store` with automatic 24-hour pruning (removes the 255-character `input_text` limit).
+- One-time silent phone failure notification (guarded in memory) when geocoding, routing, or the Digitransit API fails, so missed reminders never fail silently.
+- Finnish and English UI translations (`strings.json`, `translations/en.json`, `translations/fi.json`).
+- Local brand assets (`brand/icon.png` 256×256 and `brand/icon@2x.png` 512×512).
+- `hacs.json`, MIT `LICENSE`, `pyproject.toml`, offline unit tests (`tests/test_integration.py`), and GitHub Actions workflows for `hacs/action`, `hassfest`, `ruff`, and `pytest`.
+
+### Fixed
+- Departure-time countdown now uses full timezone-aware ISO datetimes instead of `today_at()`, avoiding midnight rollover bugs.
+- Setup dialog links to the working Digitransit developer page in both languages (the Finnish link was a 404), and the texts now pass Home Assistant's hassfest validation.
+
+### Known issues
+- Announcement templates are not rendered, failed phone notifications are not retried, and some optional fields cannot be cleared. See [ROADMAP.md](ROADMAP.md).
 
 ## [v26.10.06.3] - 2026-10-06
+
+### Added
 - Optional helper entities override lead times, buffer, horizon and keyword lists (dashboard-editable).
+
+## [v26.10.06.2] - 2026-10-06
+
+### Added
+- Added "skip titles exactly" input (e.g. school subjects).
+
+## [v26.10.06.1] - 2026-10-06
+
+### Added
+- First version: package (Digitransit geocoding/routing, travel-time script) and a configurable blueprint
+  (silent phone notice + spoken announcement, presence, keyword/tag mode selection, fi/en messages).

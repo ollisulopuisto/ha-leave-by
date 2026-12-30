@@ -1,0 +1,15 @@
+{
+  "domain": "leave_by",
+  "name": "Leave-by",
+  "after_dependencies": [
+    "calendar"
+  ],
+  "codeowners": ["@ollisulopuisto"],
+  "config_flow": true,
+  "documentation": "https://github.com/ollisulopuisto/ha-leave-by",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/ollisulopuisto/ha-leave-by/issues",
+  "requirements": [],
+  "version": "26.12.30.5"
+}

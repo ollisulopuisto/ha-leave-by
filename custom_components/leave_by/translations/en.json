@@ -1,0 +1,149 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Leave-by",
+        "description": "Connect to Digitransit (free API key at {developer_url}) and choose the calendars to watch.",
+        "data": {
+          "name": "Name",
+          "api_key": "Digitransit API key",
+          "router": "Digitransit router",
+          "language": "Message language",
+          "calendars": "Calendars"
+        }
+      },
+      "notifications": {
+        "title": "Notifications and timing",
+        "description": "Choose who this is for, how to notify them, and when to send reminders.",
+        "data": {
+          "person": "Person (optional)",
+          "require_home": "Only when the person is home",
+          "notify_service": "Phone notification service (e.g. mobile_app_my_phone)",
+          "phone_lead_min": "Phone notification lead time",
+          "speech_action": "Announcement action (receives variables message and title)",
+          "speech_lead_min": "Announcement lead time",
+          "buffer_min": "Arrive before event starts",
+          "horizon_min": "Look ahead"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid Digitransit API key.",
+      "cannot_connect": "Could not connect to Digitransit."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure Leave-by",
+        "menu_options": {
+          "general": "Calendars, router & presence",
+          "notifications": "Notifications & timing",
+          "filters": "Keywords & tags",
+          "helpers": "Helper entity overrides",
+          "api_key": "Update Digitransit API key"
+        }
+      },
+      "general": {
+        "title": "Calendars, router & presence",
+        "data": {
+          "router": "Digitransit router",
+          "language": "Message language",
+          "calendars": "Calendars",
+          "person": "Person (optional)",
+          "require_home": "Only when the person is home"
+        }
+      },
+      "notifications": {
+        "title": "Notifications & timing",
+        "data": {
+          "notify_service": "Phone notification service (empty = off)",
+          "phone_lead_min": "Phone notification lead time",
+          "speech_action": "Announcement action (receives variables message and title)",
+          "speech_lead_min": "Announcement lead time",
+          "buffer_min": "Arrive before event starts",
+          "horizon_min": "Look ahead"
+        }
+      },
+      "filters": {
+        "title": "Keywords & tags",
+        "description": "Comma-separated keyword lists. Exact titles also split on '/' (useful for school subjects).",
+        "data": {
+          "ignore_locations": "Ignore locations containing",
+          "exclude_keywords": "Skip events whose title contains",
+          "exclude_exact": "Skip events whose title is exactly",
+          "always_bike_keywords": "Always bike when title or location contains",
+          "never_bike_keywords": "Never bike when title or location contains",
+          "tag_bike": "Tag forcing bike",
+          "tag_transit": "Tag forcing public transport"
+        }
+      },
+      "helpers": {
+        "title": "Helper entity overrides",
+        "description": "Optional helper entities that override the fixed values so they can be edited from a dashboard.",
+        "data": {
+          "phone_lead_entity": "Phone notification lead (helper)",
+          "speech_lead_entity": "Announcement lead (helper)",
+          "buffer_entity": "Arrival buffer (helper)",
+          "horizon_entity": "Look ahead (helper)",
+          "ignore_entity": "Ignore locations (helper)",
+          "always_bike_entity": "Always bike keywords (helper)",
+          "never_bike_entity": "Never bike keywords (helper)"
+        }
+      },
+      "api_key": {
+        "title": "Update Digitransit API key",
+        "data": {
+          "api_key": "Digitransit API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid Digitransit API key.",
+      "cannot_connect": "Could not connect to Digitransit."
+    }
+  },
+  "selector": {
+    "router": {
+      "options": {
+        "hsl": "HSL (Helsinki region)",
+        "waltti": "Waltti (other cities)",
+        "finland": "Finland (nationwide)"
+      }
+    },
+    "language": {
+      "options": {
+        "en": "English",
+        "fi": "Suomi"
+      }
+    }
+  },
+  "services": {
+    "travel_time": {
+      "name": "Calculate travel time",
+      "description": "Geocodes an address and asks Digitransit for public transport and bike routes from home arriving by the given time.",
+      "fields": {
+        "address": {
+          "name": "Address",
+          "description": "Destination address or place name."
+        },
+        "arrival": {
+          "name": "Arrival time",
+          "description": "Local or ISO datetime by which you need to arrive."
+        },
+        "prefer": {
+          "name": "Preferred mode",
+          "description": "auto (faster of bike/transit), bike, or transit."
+        },
+        "router": {
+          "name": "Router",
+          "description": "Override the configured Digitransit router (hsl, waltti, or finland)."
+        },
+        "entry_id": {
+          "name": "Leave-by entry",
+          "description": "Optional config entry to use if multiple Leave-by instances are configured."
+        }
+      }
+    }
+  }
+}

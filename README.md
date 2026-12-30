@@ -1,59 +1,77 @@
 # ha-leave-by
 
-Home Assistant: **"leave by" notifications for calendar events with a location.**
+Home Assistant custom integration for **"leave by" notifications for calendar events with a location.**
 Finnish public transport (HSL / Waltti / nationwide via Digitransit) and bike, using the real timetable.
 
 *Suomeksi: [README.fi.md](README.fi.md)*
 
 What it does, every 5 minutes:
 
-1. Finds events in your calendars that have a location (skips all-day events, online meetings, anything you exclude).
-2. Asks Digitransit for a public transport route and a bike route from home that arrives N minutes before the event.
+1. Finds upcoming events in your selected calendars that have a location (skips all-day events, online meetings, and anything you exclude).
+2. Asks Digitransit for a public transport route and a bike route from `zone.home` arriving N minutes before the event.
 3. Sends a **silent phone notification** and/or a **spoken announcement** a chosen number of minutes before it is time to leave:
    > *Dentist at 14:00* — Leave in 15 min (13:05). Bus 55 departs from Home stop at 13:23, trip 25 min, arrive 13:50.
 
-Each notice is sent once (the phone one is refreshed if the departure time moves).
+Each notice is sent once (the phone notification is refreshed in place if the departure time moves). If route lookup fails (address not found, no route, or Digitransit error), a one-time silent notification alerts you so reminders never fail silently.
 
-## Install
+## Install with HACS / Marketplace
 
-1. Get a free Digitransit key: <https://digitransit.fi/en/developers/> and add to `secrets.yaml`:
-   `digitransit_api_key: <key>`
-2. Copy `packages/leave_by.yaml` to `<config>/packages/` (config needs `homeassistant: packages: !include_dir_named packages`). Restart HA.
-3. Copy `blueprints/automation/leave_by/leave_by.yaml` to `<config>/blueprints/automation/leave_by/`.
-4. Settings → Automations → Create → Use blueprint → *Leave-by notifications*.
+1. Get a free Digitransit API key: <https://digitransit.fi/en/developers/>.
+2. In Home Assistant, open **HACS** (or **Marketplace**), add `https://github.com/ollisulopuisto/ha-leave-by` as a custom **Integration** repository (until listed in the default catalog), and install **Leave-by**.
+3. Restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration → Leave-by**.
+5. Enter your Digitransit API key, choose router (`hsl`, `waltti`, or `finland`), language (`en` / `fi`), and calendars, then configure notifications and timing.
 
-## Customize (all in the blueprint form)
+You can add multiple entries (for example, one per person). Each entry keeps its own persistent memory automatically.
 
-| Input | What |
+## Configure
+
+Open **Settings → Devices & services → Leave-by → Configure** to edit everything from the UI:
+
+| Menu section | What |
 |---|---|
-| Calendars | which calendars to watch |
-| Person + "only when home" | presence gating |
-| Phone notification service | e.g. `mobile_app_my_phone`; empty = off |
-| Announcement action | any action list, uses `{{ message }}`: `assist_satellite.announce`, `tts.speak`, ... |
-| Lead times | minutes before leaving, separately for phone and announcement |
-| Buffer | arrive N min before the event starts |
-| Look ahead | only handle events starting within N min |
-| Router | `hsl`, `waltti` or `finland` |
-| Language | `en` / `fi` messages |
-| Ignore locations / skip titles | comma separated keywords |
-| Bike / no bike | keywords for title or location, and tags (`#bike`, `#transit`) you can write in the event itself |
+| Calendars, router & presence | Digitransit router, message language, calendars, person + "only when home" |
+| Notifications & timing | Phone `notify` service (empty = off), announcement action (`message` & `title` variables), lead times, arrival buffer, look-ahead horizon |
+| Keywords & tags | Ignore locations, skip title substrings, exact title skip (splits on `/` for school subjects), always-bike / never-bike keywords, `#bike` / `#transit` tags |
+| Helper entity overrides | Optional `input_number` / `number` / `input_text` entities that override fixed values from a dashboard |
+| Update Digitransit API key | Replace and re-verify your API key |
 
 Travel mode order: tag in the event > keyword lists > the faster of bike and transit.
 
-You can run several automations (e.g. one per person); give each its own memory `input_text`
-(copy `input_text.leave_by_memory` in the package).
+## Action: `leave_by.travel_time`
 
-## The script
+You can call `leave_by.travel_time` directly from automations or scripts (with response):
 
-`script.leave_by_travel_time` is usable on its own (`address`, `arrival`, `prefer`, `router`) and returns
-`transit_min`, `bike_min`, `best`, `leave_at`, `arrive_at`, line and stop details.
+- Inputs: `address`, `arrival`, optional `prefer` (`auto` | `bike` | `transit`), `router` (`hsl` | `waltti` | `finland`), `entry_id`.
+- Returns: `transit_min`, `bike_min`, `best`, `travel_min`, `leave_at`, `leave_at_iso`, `arrive_at`, line and stop details (or `error`).
 
-## Tests
+## Legacy manual installation (package + blueprint)
 
-`python3 tests/test_blueprint.py` renders the templates offline.
+The original YAML package ([packages/leave_by.yaml](packages/leave_by.yaml)) and automation blueprint ([blueprints/automation/leave_by/leave_by.yaml](blueprints/automation/leave_by/leave_by.yaml)) remain in the repository for users who prefer manual YAML setup:
+
+1. Add `digitransit_api_key: <key>` to `secrets.yaml`.
+2. Copy `packages/leave_by.yaml` to `<config>/packages/` (requires `homeassistant: packages: !include_dir_named packages`) and restart HA.
+3. Copy `blueprints/automation/leave_by/leave_by.yaml` to `<config>/blueprints/automation/leave_by/`.
+4. Settings → Automations → Create → Use blueprint → *Leave-by notifications*.
+
+## Development & tests
+
+```bash
+uv sync --dev
+uv run ruff format --check .
+uv run ruff check .
+uv run pytest
+uv run python tests/test_blueprint.py
+```
+
+## Status
+
+What is done, known bugs and what is left: [ROADMAP.md](ROADMAP.md). Released changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Notes
 
 - Home location = `zone.home`.
-- Needs a restart the first time (new `rest_command`s).
+- Requires Home Assistant 2026.3.0+ for local integration brand assets.
 - Not affiliated with HSL / Digitransit. Data © their respective licences.
+- Licensed under the [MIT License](LICENSE).
+- Report problems through the [issue tracker](https://github.com/ollisulopuisto/ha-leave-by/issues).

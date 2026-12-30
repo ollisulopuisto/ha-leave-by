@@ -1,0 +1,30 @@
+[project]
+name = "ha-leave-by"
+version = "26.12.30.5"
+description = "Home Assistant custom integration for Finnish leave-by notifications using Digitransit."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = [
+    "jinja2>=3.1",
+    "pytest>=8.0",
+    "pyyaml>=6.0",
+    "ruff>=0.8",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_blueprint.py" = ["E501", "E731", "E741"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--ignore=tests/test_blueprint.py"

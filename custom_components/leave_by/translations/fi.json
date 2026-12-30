@@ -1,0 +1,149 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ota Leave-by käyttöön",
+        "description": "Yhdistä Digitransitiin (ilmainen API-avain: {developer_url}) ja valitse seurattavat kalenterit.",
+        "data": {
+          "name": "Nimi",
+          "api_key": "Digitransit API-avain",
+          "router": "Digitransit-reititin",
+          "language": "Ilmoitusten kieli",
+          "calendars": "Kalenterit"
+        }
+      },
+      "notifications": {
+        "title": "Ilmoitukset ja ajoitus",
+        "description": "Valitse henkilö, ilmoitustavat ja milloin muistutukset lähetetään.",
+        "data": {
+          "person": "Henkilö (valinnainen)",
+          "require_home": "Vain kun henkilö on kotona",
+          "notify_service": "Puhelinilmoituspalvelu (esim. mobile_app_puhelin)",
+          "phone_lead_min": "Puhelinilmoitus ennen lähtöä",
+          "speech_action": "Kuulutustoiminto (saa muuttujat message ja title)",
+          "speech_lead_min": "Kuulutus ennen lähtöä",
+          "buffer_min": "Perillä ennen tapahtuman alkua",
+          "horizon_min": "Aikaikkuna eteenpäin"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Virheellinen Digitransit API-avain.",
+      "cannot_connect": "Yhteys Digitransitiin epäonnistui."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Muokkaa Leave-by-asetuksia",
+        "menu_options": {
+          "general": "Kalenterit, reititin ja läsnäolo",
+          "notifications": "Ilmoitukset ja ajoitus",
+          "filters": "Avainsanat ja tagit",
+          "helpers": "Apu-entiteettien ohitukset",
+          "api_key": "Päivitä Digitransit API-avain"
+        }
+      },
+      "general": {
+        "title": "Kalenterit, reititin ja läsnäolo",
+        "data": {
+          "router": "Digitransit-reititin",
+          "language": "Ilmoitusten kieli",
+          "calendars": "Kalenterit",
+          "person": "Henkilö (valinnainen)",
+          "require_home": "Vain kun henkilö on kotona"
+        }
+      },
+      "notifications": {
+        "title": "Ilmoitukset ja ajoitus",
+        "data": {
+          "notify_service": "Puhelinilmoituspalvelu (tyhjä = pois käytöstä)",
+          "phone_lead_min": "Puhelinilmoitus ennen lähtöä",
+          "speech_action": "Kuulutustoiminto (saa muuttujat message ja title)",
+          "speech_lead_min": "Kuulutus ennen lähtöä",
+          "buffer_min": "Perillä ennen tapahtuman alkua",
+          "horizon_min": "Aikaikkuna eteenpäin"
+        }
+      },
+      "filters": {
+        "title": "Avainsanat ja tagit",
+        "description": "Pilkulla erotetut avainsanalistat. Tarkat otsikot jaetaan myös '/'-merkillä (kätevä kouluaineille).",
+        "data": {
+          "ignore_locations": "Ohita sijainnit, joissa esiintyy",
+          "exclude_keywords": "Ohita tapahtumat, joiden otsikossa esiintyy",
+          "exclude_exact": "Ohita tapahtumat, joiden otsikko on täsmälleen",
+          "always_bike_keywords": "Aina pyörällä, kun otsikossa tai sijainnissa esiintyy",
+          "never_bike_keywords": "Ei koskaan pyörällä, kun otsikossa tai sijainnissa esiintyy",
+          "tag_bike": "Tagi, joka pakottaa pyörän",
+          "tag_transit": "Tagi, joka pakottaa joukkoliikenteen"
+        }
+      },
+      "helpers": {
+        "title": "Apu-entiteettien ohitukset",
+        "description": "Valinnaiset apu-entiteetit, jotka korvaavat kiinteät arvot ja joita voi muokata hallintapaneelista.",
+        "data": {
+          "phone_lead_entity": "Puhelinilmoituksen ennakkoaika (apu-entiteetti)",
+          "speech_lead_entity": "Kuulutuksen ennakkoaika (apu-entiteetti)",
+          "buffer_entity": "Saapumispuskuri (apu-entiteetti)",
+          "horizon_entity": "Aikaikkuna eteenpäin (apu-entiteetti)",
+          "ignore_entity": "Ohitettavat sijainnit (apu-entiteetti)",
+          "always_bike_entity": "Aina pyörällä -avainsanat (apu-entiteetti)",
+          "never_bike_entity": "Ei koskaan pyörällä -avainsanat (apu-entiteetti)"
+        }
+      },
+      "api_key": {
+        "title": "Päivitä Digitransit API-avain",
+        "data": {
+          "api_key": "Digitransit API-avain"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Virheellinen Digitransit API-avain.",
+      "cannot_connect": "Yhteys Digitransitiin epäonnistui."
+    }
+  },
+  "selector": {
+    "router": {
+      "options": {
+        "hsl": "HSL (pääkaupunkiseutu)",
+        "waltti": "Waltti (muut kaupungit)",
+        "finland": "Suomi (koko maa)"
+      }
+    },
+    "language": {
+      "options": {
+        "en": "English",
+        "fi": "Suomi"
+      }
+    }
+  },
+  "services": {
+    "travel_time": {
+      "name": "Laske matka-aika",
+      "description": "Geokoodaa osoitteen ja kysyy Digitransitilta joukkoliikenne- ja pyöräreitit kotoa annettuun saapumisaikaan mennessä.",
+      "fields": {
+        "address": {
+          "name": "Osoite",
+          "description": "Määränpään osoite tai paikan nimi."
+        },
+        "arrival": {
+          "name": "Saapumisaika",
+          "description": "Paikallinen tai ISO-aikaleima, jolloin pitää olla perillä."
+        },
+        "prefer": {
+          "name": "Suositeltu kulkutapa",
+          "description": "auto (nopeampi pyörästä ja joukkoliikenteestä), bike tai transit."
+        },
+        "router": {
+          "name": "Reititin",
+          "description": "Korvaa määritetyn Digitransit-reitittimen (hsl, waltti tai finland)."
+        },
+        "entry_id": {
+          "name": "Leave-by-instanssi",
+          "description": "Valinnainen instanssi, jos käytössä on useita Leave-by-määrityksiä."
+        }
+      }
+    }
+  }
+}
