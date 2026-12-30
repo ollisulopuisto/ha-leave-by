@@ -12,7 +12,7 @@ What it does, every 5 minutes:
 3. Sends a **silent phone notification** and/or a **spoken announcement** a chosen number of minutes before it is time to leave:
    > *Dentist at 14:00* — Leave in 15 min (13:05). Bus 55 departs from Home stop at 13:23, trip 25 min, arrive 13:50.
 
-Each notice is sent once (the phone notification is refreshed in place if the departure time moves). If route lookup fails (address not found, no route, or Digitransit error), a one-time silent notification alerts you so reminders never fail silently.
+Each notice is sent once (the phone notification is refreshed in place if the departure time moves). A notice that fails to send is retried at the next check, announcements at most three times. If route lookup fails (address not found, no route, or Digitransit error), a one-time silent notification alerts you so reminders never fail silently.
 
 ## Install with HACS / Marketplace
 

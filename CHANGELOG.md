@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Calendar Versioning (CalVer)](https://calver.org/) (`vYY.MM.DD.N`).
 
+## [v26.12.31.1] - 2026-12-31
+
+### Fixed
+- Announcements now speak the actual message. Before, `{{ message }}` and `{{ title }}` were passed on as literal text.
+- Phone notifications that fail to send are retried at every check until the event starts, including the notice about a failed route lookup. Failed announcements are tried at most three times.
+- The phone notification is no longer skipped when the announcement lead time is longer than the phone lead time.
+- Optional fields can be emptied in the options: person, phone notify service, keyword lists, tags and helper overrides. Before, the old value came back.
+
 ## [v26.12.30.5] - 2026-12-30
 
 ### Added

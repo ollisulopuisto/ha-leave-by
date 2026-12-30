@@ -1,0 +1,313 @@
+"""Tests that run the integration inside a real Home Assistant instance."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+
+from custom_components.leave_by.const import (
+    DIGITRANSIT_DEVELOPER_URL,
+    DIGITRANSIT_GEOCODE_URL,
+    DIGITRANSIT_ROUTE_URL_TEMPLATE,
+    DOMAIN,
+)
+
+ROUTE_URL = DIGITRANSIT_ROUTE_URL_TEMPLATE.format(router="hsl")
+ANNOUNCE = [{"action": "tts.say", "data": {"message": "{{ title }}: {{ message }}"}}]
+CONFIG = {
+    "api_key": "k",
+    "router": "hsl",
+    "language": "en",
+    "calendars": ["calendar.a"],
+    "person": "",
+    "require_home": True,
+    "notify_service": "notify.phone",
+    "phone_lead_min": 60,
+    "speech_action": [],
+    "speech_lead_min": 60,
+    "buffer_min": 10,
+    "horizon_min": 120,
+}
+
+
+@pytest.fixture(autouse=True)
+def _environment(enable_custom_integrations: None, hass_storage: dict[str, Any]) -> None:
+    """Allow custom integrations and keep storage in memory."""
+
+
+@pytest.fixture
+def start(hass: HomeAssistant, aioclient_mock: Any, freezer: Any) -> datetime:
+    """Set up an event 50 min away; the bus trip means leaving in 20 min."""
+    freezer.move_to("2026-12-30 10:00:00+00:00")
+    start = dt_util.now() + timedelta(minutes=50)
+    hass.states.async_set("zone.home", "0", {"latitude": 60.2, "longitude": 24.9})
+    aioclient_mock.get(
+        DIGITRANSIT_GEOCODE_URL,
+        json={"features": [{"geometry": {"coordinates": [24.94, 60.17]}}]},
+    )
+    leg = {
+        "mode": "BUS",
+        "from": {"name": "Home stop"},
+        "route": {"shortName": "55"},
+        "start": {"scheduledTime": (start - timedelta(minutes=28)).isoformat()},
+    }
+    itinerary = {
+        "duration": 1200,
+        "start": (start - timedelta(minutes=30)).isoformat(),
+        "end": (start - timedelta(minutes=10)).isoformat(),
+        "legs": [leg],
+    }
+    aioclient_mock.post(ROUTE_URL, json={"data": {"plan": {"itineraries": [itinerary]}}})
+
+    async def get_events(call: ServiceCall) -> dict[str, Any]:
+        event = {
+            "start": start.isoformat(),
+            "summary": "Dentist",
+            "description": "#transit",
+            "location": "Mannerheimintie 1",
+        }
+        return {"calendar.a": {"events": [event]}}
+
+    hass.services.async_register(
+        "calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY
+    )
+    return start
+
+
+def _flaky_service(
+    hass: HomeAssistant, domain: str, service: str, failures: int
+) -> list[ServiceCall]:
+    """Register a service that raises for the first `failures` calls."""
+    calls: list[ServiceCall] = []
+
+    async def handler(call: ServiceCall) -> None:
+        calls.append(call)
+        if len(calls) <= failures:
+            raise HomeAssistantError("device offline")
+
+    hass.services.async_register(domain, service, handler)
+    return calls
+
+
+async def _setup(hass: HomeAssistant, **overrides: Any) -> MockConfigEntry:
+    """Set up an entry; this already performs the first check."""
+    entry = MockConfigEntry(domain=DOMAIN, data={**CONFIG, **overrides}, title="Leave-by")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _check(entry: MockConfigEntry, times: int = 1) -> None:
+    for _ in range(times):
+        await entry.runtime_data.runner.async_run()
+
+
+# --- Setup, action and removal
+
+
+async def test_config_flow_creates_entry(hass: HomeAssistant, start: datetime) -> None:
+    async_mock_service(hass, "notify", "phone")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["description_placeholders"] == {"developer_url": DIGITRANSIT_DEVELOPER_URL}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "name": "Me",
+            "api_key": "k",
+            "router": "hsl",
+            "language": "en",
+            "calendars": ["calendar.a"],
+        },
+    )
+    assert result["step_id"] == "notifications"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"person": "person.x", "notify_service": "notify.phone"}
+    )
+    assert result["type"] == "create_entry"
+    assert result["title"] == "Me"
+    assert result["data"]["person"] == "person.x"
+    assert result["data"]["notify_service"] == "notify.phone"
+    await hass.async_block_till_done()
+
+
+async def test_travel_time_action(hass: HomeAssistant, start: datetime) -> None:
+    async_mock_service(hass, "notify", "phone")
+    await _setup(hass)
+    result = await hass.services.async_call(
+        DOMAIN,
+        "travel_time",
+        {"address": "Mannerheimintie 1", "arrival": start.isoformat()},
+        blocking=True,
+        return_response=True,
+    )
+    assert "error" not in result
+    assert result["travel_min"] == 20
+
+
+async def test_remove_entry(hass: HomeAssistant, start: datetime) -> None:
+    async_mock_service(hass, "notify", "phone")
+    entry = await _setup(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+
+
+# --- Announcements
+
+
+async def test_announcement_templates_are_rendered(hass: HomeAssistant, start: datetime) -> None:
+    spoken = async_mock_service(hass, "tts", "say")
+    entry = await _setup(hass, notify_service="", speech_action=ANNOUNCE)
+    await _check(entry)
+    assert len(spoken) == 1
+    message = spoken[0].data["message"]
+    assert message.startswith("Dentist at ")
+    assert "Bus 55" in message
+    assert "{{" not in message
+
+
+async def test_failed_announcement_is_retried(hass: HomeAssistant, start: datetime) -> None:
+    spoken = _flaky_service(hass, "tts", "say", failures=1)
+    entry = await _setup(hass, notify_service="", speech_action=ANNOUNCE)
+    await _check(entry, times=3)
+    assert len(spoken) == 2
+
+
+async def test_failing_announcement_gives_up(hass: HomeAssistant, start: datetime) -> None:
+    """A sequence that fails halfway must not repeat its working part until the event."""
+    spoken = _flaky_service(hass, "tts", "say", failures=99)
+    entry = await _setup(hass, notify_service="", speech_action=ANNOUNCE)
+    await _check(entry, times=6)
+    assert len(spoken) == 3
+
+
+async def test_invalid_announcement_does_not_block_phone(
+    hass: HomeAssistant, start: datetime
+) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    entry = await _setup(hass, speech_action=[{"nonsense": True}])
+    await _check(entry)
+    assert len(sent) == 1
+
+
+# --- Phone notifications
+
+
+async def test_phone_notification_is_sent_once(hass: HomeAssistant, start: datetime) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    entry = await _setup(hass)
+    await _check(entry, times=2)
+    assert len(sent) == 1
+
+
+async def test_failed_phone_notification_is_retried(hass: HomeAssistant, start: datetime) -> None:
+    sent = _flaky_service(hass, "notify", "phone", failures=1)
+    entry = await _setup(hass)
+    await _check(entry, times=3)
+    assert len(sent) == 2
+
+
+async def test_failed_phone_notification_is_retried_after_announcement(
+    hass: HomeAssistant, start: datetime
+) -> None:
+    sent = _flaky_service(hass, "notify", "phone", failures=1)
+    spoken = async_mock_service(hass, "tts", "say")
+    entry = await _setup(hass, speech_action=ANNOUNCE)
+    await _check(entry, times=3)
+    assert len(sent) == 2
+    assert len(spoken) == 1
+
+
+async def test_failed_phone_notification_is_retried_after_leave_time(
+    hass: HomeAssistant, start: datetime, freezer: Any
+) -> None:
+    sent = _flaky_service(hass, "notify", "phone", failures=2)
+    entry = await _setup(hass)
+    freezer.tick(timedelta(minutes=25))
+    await _check(entry, times=3)
+    assert len(sent) == 3
+
+
+async def test_phone_notification_follows_an_earlier_announcement(
+    hass: HomeAssistant, start: datetime, freezer: Any
+) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    spoken = async_mock_service(hass, "tts", "say")
+    entry = await _setup(hass, speech_action=ANNOUNCE, speech_lead_min=60, phone_lead_min=15)
+    assert (len(spoken), len(sent)) == (1, 0)
+    freezer.tick(timedelta(minutes=10))
+    await _check(entry, times=2)
+    assert (len(spoken), len(sent)) == (1, 1)
+
+
+async def test_failed_route_failure_notice_is_retried(
+    hass: HomeAssistant, start: datetime, aioclient_mock: Any
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(DIGITRANSIT_GEOCODE_URL, json={"features": []})
+    sent = _flaky_service(hass, "notify", "phone", failures=1)
+    entry = await _setup(hass)
+    await _check(entry, times=3)
+    assert len(sent) == 2
+    assert "address not found" in sent[-1].data["message"]
+
+
+# --- Clearing optional fields. The frontend omits an emptied optional field entirely.
+
+GENERAL = {"router": "hsl", "language": "en", "calendars": ["calendar.a"]}
+CLEARABLE = {
+    "general": (GENERAL, {"person": "person.x"}),
+    "notifications": ({}, {"notify_service": "notify.phone"}),
+    "filters": (
+        {},
+        {
+            "ignore_locations": "zoom",
+            "exclude_keywords": "gym",
+            "exclude_exact": "maths",
+            "always_bike_keywords": "pool",
+            "never_bike_keywords": "airport",
+            "tag_bike": "#b",
+            "tag_transit": "#t",
+        },
+    ),
+    "helpers": (
+        {},
+        {
+            "phone_lead_entity": "input_number.a",
+            "speech_lead_entity": "input_number.b",
+            "buffer_entity": "input_number.c",
+            "horizon_entity": "input_number.d",
+            "ignore_entity": "input_text.a",
+            "always_bike_entity": "input_text.b",
+            "never_bike_entity": "input_text.c",
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("step", CLEARABLE)
+async def test_optional_fields_can_be_cleared(
+    hass: HomeAssistant, start: datetime, step: str
+) -> None:
+    async_mock_service(hass, "notify", "phone")
+    required, values = CLEARABLE[step]
+    entry = await _setup(hass, **values)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+    shown = {
+        str(marker): (marker.description or {}).get("suggested_value")
+        for marker in form["data_schema"].schema
+    }
+    assert {key: shown[key] for key in values} == values
+
+    await hass.config_entries.options.async_configure(form["flow_id"], required)
+    await hass.async_block_till_done()
+    assert {key: entry.options[key] for key in values} == dict.fromkeys(values, "")

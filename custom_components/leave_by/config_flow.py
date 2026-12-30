@@ -84,38 +84,37 @@ def _number_selector(min_val: int, max_val: int) -> NumberSelector:
     )
 
 
+def _clearable(key: str, value: Any) -> vol.Optional:
+    """Return an optional field that shows the current value but can be emptied.
+
+    The frontend omits emptied optional fields, so a `default` would restore the old value.
+    """
+    return vol.Optional(key, description={"suggested_value": value or None})
+
+
 def _optional_number_entity(key: str, current: dict[str, Any]) -> tuple[Any, Any]:
-    val = current.get(key)
-    marker = vol.Optional(key, default=val) if val else vol.Optional(key)
     selector = EntitySelector(EntitySelectorConfig(domain=["input_number", "number"]))
-    return marker, selector
+    return _clearable(key, current.get(key)), selector
 
 
 def _optional_text_entity(key: str, current: dict[str, Any]) -> tuple[Any, Any]:
-    val = current.get(key)
-    marker = vol.Optional(key, default=val) if val else vol.Optional(key)
     selector = EntitySelector(EntitySelectorConfig(domain=["input_text"]))
-    return marker, selector
+    return _clearable(key, current.get(key)), selector
 
 
 def _build_notifications_schema(current: dict[str, Any], include_person: bool) -> vol.Schema:
     fields: dict[Any, Any] = {}
     if include_person:
-        person_val = current.get(CONF_PERSON)
-        fields[
-            vol.Optional(CONF_PERSON, default=person_val)
-            if person_val
-            else vol.Optional(CONF_PERSON)
-        ] = EntitySelector(EntitySelectorConfig(domain="person"))
+        fields[_clearable(CONF_PERSON, current.get(CONF_PERSON))] = EntitySelector(
+            EntitySelectorConfig(domain="person")
+        )
         fields[
             vol.Optional(
                 CONF_REQUIRE_HOME, default=current.get(CONF_REQUIRE_HOME, DEFAULT_REQUIRE_HOME)
             )
         ] = BooleanSelector()
 
-    fields[
-        vol.Optional(CONF_NOTIFY_SERVICE, default=str(current.get(CONF_NOTIFY_SERVICE) or ""))
-    ] = TextSelector()
+    fields[_clearable(CONF_NOTIFY_SERVICE, current.get(CONF_NOTIFY_SERVICE))] = TextSelector()
     fields[
         vol.Optional(
             CONF_PHONE_LEAD_MIN,
@@ -291,7 +290,6 @@ class LeaveByOptionsFlow(OptionsFlow):
                 }
             )
 
-        person_val = current.get(CONF_PERSON)
         schema = vol.Schema(
             {
                 vol.Required(CONF_ROUTER, default=current.get(CONF_ROUTER, DEFAULT_ROUTER)): (
@@ -315,11 +313,9 @@ class LeaveByOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_CALENDARS, default=list(current.get(CONF_CALENDARS) or [])
                 ): EntitySelector(EntitySelectorConfig(domain="calendar", multiple=True)),
-                (
-                    vol.Optional(CONF_PERSON, default=person_val)
-                    if person_val
-                    else vol.Optional(CONF_PERSON)
-                ): EntitySelector(EntitySelectorConfig(domain="person")),
+                _clearable(CONF_PERSON, current.get(CONF_PERSON)): EntitySelector(
+                    EntitySelectorConfig(domain="person")
+                ),
                 vol.Optional(
                     CONF_REQUIRE_HOME,
                     default=bool(current.get(CONF_REQUIRE_HOME, DEFAULT_REQUIRE_HOME)),
@@ -372,34 +368,16 @@ class LeaveByOptionsFlow(OptionsFlow):
 
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_IGNORE_LOCATIONS,
-                    default=str(current.get(CONF_IGNORE_LOCATIONS, DEFAULT_IGNORE_LOCATIONS)),
-                ): TextSelector(),
-                vol.Optional(
-                    CONF_EXCLUDE_KEYWORDS,
-                    default=str(current.get(CONF_EXCLUDE_KEYWORDS) or ""),
-                ): TextSelector(),
-                vol.Optional(
-                    CONF_EXCLUDE_EXACT,
-                    default=str(current.get(CONF_EXCLUDE_EXACT) or ""),
-                ): TextSelector(),
-                vol.Optional(
-                    CONF_ALWAYS_BIKE_KEYWORDS,
-                    default=str(current.get(CONF_ALWAYS_BIKE_KEYWORDS) or ""),
-                ): TextSelector(),
-                vol.Optional(
-                    CONF_NEVER_BIKE_KEYWORDS,
-                    default=str(current.get(CONF_NEVER_BIKE_KEYWORDS) or ""),
-                ): TextSelector(),
-                vol.Optional(
-                    CONF_TAG_BIKE,
-                    default=str(current.get(CONF_TAG_BIKE, DEFAULT_TAG_BIKE)),
-                ): TextSelector(),
-                vol.Optional(
-                    CONF_TAG_TRANSIT,
-                    default=str(current.get(CONF_TAG_TRANSIT, DEFAULT_TAG_TRANSIT)),
-                ): TextSelector(),
+                _clearable(key, current.get(key, default)): TextSelector()
+                for key, default in (
+                    (CONF_IGNORE_LOCATIONS, DEFAULT_IGNORE_LOCATIONS),
+                    (CONF_EXCLUDE_KEYWORDS, ""),
+                    (CONF_EXCLUDE_EXACT, ""),
+                    (CONF_ALWAYS_BIKE_KEYWORDS, ""),
+                    (CONF_NEVER_BIKE_KEYWORDS, ""),
+                    (CONF_TAG_BIKE, DEFAULT_TAG_BIKE),
+                    (CONF_TAG_TRANSIT, DEFAULT_TAG_TRANSIT),
+                )
             }
         )
         return self.async_show_form(step_id="filters", data_schema=schema)

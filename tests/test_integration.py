@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 import ast
-import asyncio
-import importlib.util
 import json
 import struct
-import sys
-import types
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,55 +13,14 @@ from zoneinfo import ZoneInfo
 import pytest
 import yaml
 
+from custom_components.leave_by import api as _api
+from custom_components.leave_by import const as _const
+from custom_components.leave_by import logic as _logic
+
 ROOT = Path(__file__).resolve().parent.parent
 INTEGRATION_DIR = ROOT / "custom_components" / "leave_by"
 HEL = ZoneInfo("Europe/Helsinki")
 
-
-def _load_pure_module(name: str, path: Path) -> types.ModuleType:
-    """Load an integration submodule without executing HA-dependent __init__.py."""
-    pkg_name = "custom_components.leave_by"
-    if "custom_components" not in sys.modules:
-        parent = types.ModuleType("custom_components")
-        parent.__path__ = [str(ROOT / "custom_components")]
-        sys.modules["custom_components"] = parent
-    if pkg_name not in sys.modules:
-        pkg = types.ModuleType(pkg_name)
-        pkg.__path__ = [str(INTEGRATION_DIR)]
-        sys.modules[pkg_name] = pkg
-
-    full_name = f"{pkg_name}.{name}"
-    if full_name in sys.modules:
-        return sys.modules[full_name]
-    spec = importlib.util.spec_from_file_location(full_name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[full_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def _ensure_aiohttp_stub() -> None:
-    """Provide a minimal aiohttp.ClientTimeout stub when aiohttp is not installed."""
-    if "aiohttp" in sys.modules:
-        return
-    try:
-        import aiohttp  # noqa: F401
-    except ImportError:
-        stub = types.ModuleType("aiohttp")
-
-        class _ClientTimeout:
-            def __init__(self, total: float | None = None) -> None:
-                self.total = total
-
-        stub.ClientTimeout = _ClientTimeout  # type: ignore[attr-defined]
-        sys.modules["aiohttp"] = stub
-
-
-_ensure_aiohttp_stub()
-_const = _load_pure_module("const", INTEGRATION_DIR / "const.py")
-_logic = _load_pure_module("logic", INTEGRATION_DIR / "logic.py")
-_api = _load_pure_module("api", INTEGRATION_DIR / "api.py")
 
 DigitransitAuthError = _api.DigitransitAuthError
 DigitransitClient = _api.DigitransitClient
@@ -445,33 +400,31 @@ class _FakeSession:
         return item
 
 
-def test_api_validate_key_auth_error() -> None:
+async def test_api_validate_key_auth_error() -> None:
     session = _FakeSession(_FakeResponse(401, {}), [])
     client = DigitransitClient(session=session, api_key="bad")
     with pytest.raises(DigitransitAuthError):
-        asyncio.run(client.async_validate_key())
+        await client.async_validate_key()
 
 
-def test_api_travel_time_address_not_found() -> None:
+async def test_api_travel_time_address_not_found() -> None:
     session = _FakeSession(_FakeResponse(200, {"features": []}), [])
     client = DigitransitClient(session=session, api_key="ok")
-    res = asyncio.run(
-        client.async_travel_time("Nowhere", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94)
+    res = await client.async_travel_time(
+        "Nowhere", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
     )
     assert res == {"error": ERROR_ADDRESS_NOT_FOUND}
 
 
-def test_api_travel_time_partial_and_total_failure() -> None:
+async def test_api_travel_time_partial_and_total_failure() -> None:
     geo_ok = _FakeResponse(200, {"features": [{"geometry": {"coordinates": [24.94, 60.17]}}]})
     bike_ok = _FakeResponse(200, {"data": {"plan": {"itineraries": [{"duration": 900}]}}})
 
     # One route errors, other still succeeds
     session_partial = _FakeSession(geo_ok, [_FakeResponse(500, {}), bike_ok])
     client_partial = DigitransitClient(session=session_partial, api_key="ok")
-    res = asyncio.run(
-        client_partial.async_travel_time(
-            "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
-        )
+    res = await client_partial.async_travel_time(
+        "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
     )
     assert res["best"] == "bike"
     assert res["bike_min"] == 15
@@ -480,10 +433,8 @@ def test_api_travel_time_partial_and_total_failure() -> None:
     # Both routes error -> ERROR_API_ERROR
     session_fail = _FakeSession(geo_ok, [_FakeResponse(502, {}), DigitransitError("boom")])
     client_fail = DigitransitClient(session=session_fail, api_key="ok")
-    res_fail = asyncio.run(
-        client_fail.async_travel_time(
-            "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
-        )
+    res_fail = await client_fail.async_travel_time(
+        "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
     )
     assert res_fail["error"] == ERROR_API_ERROR
     assert all(hasattr(t, "total") and t.total > 0 for t in session_fail.timeouts)
@@ -492,9 +443,7 @@ def test_api_travel_time_partial_and_total_failure() -> None:
     empty_ok = _FakeResponse(200, {"data": {"plan": {"itineraries": []}}})
     session_mixed = _FakeSession(geo_ok, [_FakeResponse(503, {}), empty_ok])
     client_mixed = DigitransitClient(session=session_mixed, api_key="ok")
-    res_mixed = asyncio.run(
-        client_mixed.async_travel_time(
-            "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
-        )
+    res_mixed = await client_mixed.async_travel_time(
+        "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
     )
     assert res_mixed["error"] == ERROR_API_ERROR

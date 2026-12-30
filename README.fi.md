@@ -12,7 +12,7 @@ Joka 5. minuutti:
 3. Lähettää **hiljaisen puhelinilmoituksen** ja/tai **kuulutuksen** valittuna aikana ennen lähtöä:
    > *Hammaslääkäri klo 14:00* — Lähde 15 min päästä (13:05). Bussi 55 lähtee pysäkiltä Koti 13:23, matka 25 min, perillä 13:50.
 
-Jokainen ilmoitus lähetetään kerran (puhelinilmoitus päivittyy, jos lähtöaika siirtyy). Jos reittihaku epäonnistuu (osoitetta ei löydy, reittiä ei löydy tai Digitransit-virhe), lähetetään kertaluonteinen hiljainen virheilmoitus.
+Jokainen ilmoitus lähetetään kerran (puhelinilmoitus päivittyy, jos lähtöaika siirtyy). Jos lähetys epäonnistuu, sitä yritetään uudelleen seuraavalla tarkistuksella, kuulutusta enintään kolme kertaa. Jos reittihaku epäonnistuu (osoitetta ei löydy, reittiä ei löydy tai Digitransit-virhe), lähetetään kertaluonteinen hiljainen virheilmoitus.
 
 ## Asennus HACS:lla / Marketplacessa
 

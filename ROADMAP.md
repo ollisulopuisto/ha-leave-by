@@ -5,19 +5,9 @@
 - v26.10.06.1-3: YAML package and automation blueprint.
 - v26.12.30.5: native integration with UI setup, `leave_by.travel_time` action, Finnish and English
   translations, brand icons, and HACS/hassfest/CI workflows. Not released yet.
-
-## Known bugs (fix before the first release)
-
-Reproduced in Home Assistant 2026.10.4:
-
-- [ ] Announcement action receives the literal text `{{ message }}`: the action is passed to `Script`
-      without validation, so its templates are never rendered (`scheduler.py`).
-- [ ] A failed phone notification or announcement is recorded as sent and never retried
-      (`scheduler.py`).
-- [ ] Person and helper overrides cannot be cleared in the options, because the old value is the
-      field's `default` instead of its `suggested_value` (`config_flow.py`).
-- [ ] No tests load the integration in Home Assistant. Add `pytest-homeassistant-custom-component`
-      tests covering the three bugs above.
+- v26.12.31.1: announcement templates, retries of failed notifications and clearing of optional
+  fields fixed. Tests now run the integration inside Home Assistant (checked on 2026.3.0 and
+  2026.10.4). Not released yet.
 
 ## HACS default listing
 
@@ -28,7 +18,7 @@ Reproduced in Home Assistant 2026.10.4:
 ## Not verified
 
 - Live Digitransit calls from the integration (tests use mocked responses).
-- The stated minimum version, Home Assistant 2026.3.0.
+- The options and announcement in a real browser and on a real speaker.
 
 ## Ideas
 

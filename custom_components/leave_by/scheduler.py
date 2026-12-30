@@ -7,10 +7,12 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.script import Script
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -55,6 +57,7 @@ from .const import (
     ERROR_ADDRESS_NOT_FOUND,
     ERROR_API_ERROR,
     ERROR_NO_ROUTE,
+    MAX_SPEECH_ATTEMPTS,
     MEMORY_RETENTION_HOURS,
     STORAGE_VERSION,
 )
@@ -131,6 +134,7 @@ class LeaveByRunner:
             f"{DOMAIN}.{entry.entry_id}",
         )
         self._memory: dict[str, str] | None = None
+        self._speech_attempts: dict[str, int] = {}
         self._lock = asyncio.Lock()
 
     async def async_load(self) -> None:
@@ -273,7 +277,10 @@ class LeaveByRunner:
 
             if not (0 < until_start <= horizon_min):
                 continue
-            if f"S|{key}" in self._memory or f"FP|{key}" in self._memory:
+            if f"FP|{key}" in self._memory:
+                continue
+            phone_sent = any(item.startswith(f"P|{key}|") for item in self._memory)
+            if f"S|{key}" in self._memory and (phone_sent or not notify_service):
                 continue
 
             prefer = resolve_mode_preference(event, bike_list, nobike_list, tag_bike, tag_transit)
@@ -302,10 +309,13 @@ class LeaveByRunner:
                     title, message = build_failure_message(
                         event, start_local, fail_reason, language
                     )
-                    await self._async_send_phone_notification(notify_service, key, title, message)
-                    self._memory[fail_notify_key] = now.isoformat()
-                    memory_dirty = True
-                if fail_reason in (ERROR_ADDRESS_NOT_FOUND, ERROR_NO_ROUTE):
+                    if await self._async_send_phone_notification(
+                        notify_service, key, title, message
+                    ):
+                        self._memory[fail_notify_key] = now.isoformat()
+                        memory_dirty = True
+                notice_done = not notify_service or fail_notify_key in self._memory
+                if notice_done and fail_reason in (ERROR_ADDRESS_NOT_FOUND, ERROR_NO_ROUTE):
                     self._memory[f"FP|{key}"] = now.isoformat()
                     memory_dirty = True
                 continue
@@ -340,16 +350,21 @@ class LeaveByRunner:
                 event, start_local, trip, until_leave, language
             )
 
-            if phone_due:
-                await self._async_send_phone_notification(notify_service, key, title, message)
+            if phone_due and await self._async_send_phone_notification(
+                notify_service, key, title, message
+            ):
                 self._memory[phone_key] = now.isoformat()
                 memory_dirty = True
 
             if speech_due:
-                await self._async_run_speech_action(speech_action, speech, title)
-                self._memory[f"S|{key}"] = now.isoformat()
-                memory_dirty = True
-            elif done_without_speech:
+                attempts = self._speech_attempts.pop(key, 0) + 1
+                spoken = await self._async_run_speech_action(speech_action, speech, title)
+                if spoken or attempts >= MAX_SPEECH_ATTEMPTS:
+                    self._memory[f"S|{key}"] = now.isoformat()
+                    memory_dirty = True
+                else:
+                    self._speech_attempts[key] = attempts
+            elif done_without_speech and (not notify_service or phone_key in self._memory):
                 self._memory[f"S|{key}"] = now.isoformat()
                 memory_dirty = True
 
@@ -362,8 +377,8 @@ class LeaveByRunner:
         key: str,
         title: str,
         message: str,
-    ) -> None:
-        """Send a passive/silent phone notification with a replaceable tag."""
+    ) -> bool:
+        """Send a silent phone notification with a replaceable tag; return True if it was sent."""
         try:
             await self.hass.services.async_call(
                 "notify",
@@ -383,21 +398,29 @@ class LeaveByRunner:
                 },
                 blocking=True,
             )
-        except HomeAssistantError as err:
+        except (HomeAssistantError, vol.Invalid) as err:
             _LOGGER.warning("Leave-by failed to send notify.%s: %s", notify_service, err)
+            return False
+        return True
 
     async def _async_run_speech_action(
         self,
         speech_action: list[dict[str, Any]],
         message: str,
         title: str,
-    ) -> None:
-        """Execute the user-configured announcement action sequence."""
+    ) -> bool:
+        """Run the user-configured announcement actions; return True if they succeeded."""
         try:
-            script = Script(self.hass, speech_action, f"{DOMAIN}_speech", DOMAIN)
+            # The stored actions are plain data. Validation turns their strings into templates.
+            actions = await async_validate_actions_config(
+                self.hass, cv.SCRIPT_SCHEMA(speech_action)
+            )
+            script = Script(self.hass, actions, f"{DOMAIN}_speech", DOMAIN)
             await script.async_run(
                 run_variables={"message": message, "title": title},
                 context=Context(),
             )
-        except HomeAssistantError as err:
+        except (HomeAssistantError, vol.Invalid) as err:
             _LOGGER.warning("Leave-by speech action failed: %s", err)
+            return False
+        return True

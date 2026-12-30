@@ -1,18 +1,24 @@
 [project]
 name = "ha-leave-by"
-version = "26.12.30.5"
+version = "26.12.31.1"
 description = "Home Assistant custom integration for Finnish leave-by notifications using Digitransit."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12"
+requires-python = ">=3.14.2"
 
 [dependency-groups]
 dev = [
     "jinja2>=3.1",
     "pytest>=8.0",
+    "pytest-homeassistant-custom-component>=0.13.375",
     "pyyaml>=6.0",
     "ruff>=0.8",
 ]
+
+[tool.uv]
+# The Home Assistant test plugin patches habluetooth internals but does not pin it.
+# Keep this equal to the version in homeassistant/package_constraints.txt.
+constraint-dependencies = ["habluetooth==7.1.2"]
 
 [tool.ruff]
 target-version = "py312"
@@ -26,5 +32,6 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
 pythonpath = ["."]
 addopts = "--ignore=tests/test_blueprint.py"

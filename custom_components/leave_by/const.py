@@ -59,6 +59,9 @@ DIGITRANSIT_ROUTE_URL_TEMPLATE = "https://api.digitransit.fi/routing/v2/{router}
 STORAGE_VERSION = 1
 MEMORY_RETENTION_HOURS = 24
 
+# A sequence can fail after part of it was already heard, so do not repeat it until the event.
+MAX_SPEECH_ATTEMPTS = 3
+
 # Service constants
 SERVICE_TRAVEL_TIME = "travel_time"
 ATTR_ADDRESS = "address"
