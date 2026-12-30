@@ -63,6 +63,7 @@ from .const import (
 )
 from .logic import (
     build_failure_message,
+    build_test_messages,
     build_trip_messages,
     event_memory_key,
     filter_events,
@@ -149,9 +150,59 @@ class LeaveByRunner:
     async def async_run(self, _now: datetime | None = None) -> None:
         """Check upcoming calendar events and send due notifications."""
         async with self._lock:
-            await self._async_run_locked()
+            await self._async_run_locked(dry_run=False)
 
-    async def _async_run_locked(self) -> None:
+    async def async_check_now(self, dry_run: bool = True) -> dict[str, Any]:
+        """Run a calendar check immediately and return a diagnostic report."""
+        async with self._lock:
+            return await self._async_run_locked(dry_run=dry_run)
+
+    async def async_test_notification(self, channel: str = "all") -> dict[str, Any]:
+        """Send a sample phone notification and/or announcement without touching memory."""
+        cfg = _merged_config(self.entry)
+        language = str(cfg.get(CONF_LANGUAGE, DEFAULT_LANGUAGE))
+        notify_service = normalize_notify_service(cfg.get(CONF_NOTIFY_SERVICE))
+        speech_action: list[dict[str, Any]] = list(cfg.get(CONF_SPEECH_ACTION) or [])
+
+        title, message, speech = build_test_messages(dt_util.now(), language)
+
+        phone_sent = False
+        if channel not in ("all", "phone"):
+            phone_status = "skipped"
+        elif not notify_service:
+            phone_status = "not_configured"
+        elif await self._async_send_phone_notification(notify_service, "test", title, message):
+            phone_sent = True
+            phone_status = "sent"
+        else:
+            phone_status = "failed"
+
+        speech_sent = False
+        if channel not in ("all", "speech"):
+            speech_status = "skipped"
+        elif not speech_action:
+            speech_status = "not_configured"
+        elif await self._async_run_speech_action(speech_action, speech, title):
+            speech_sent = True
+            speech_status = "sent"
+        else:
+            speech_status = "failed"
+
+        return {
+            "channel": channel,
+            "language": language,
+            "notify_service": notify_service or None,
+            "speech_configured": bool(speech_action),
+            "phone_sent": phone_sent,
+            "phone_status": phone_status,
+            "speech_sent": speech_sent,
+            "speech_status": speech_status,
+            "title": title,
+            "message": message,
+            "speech": speech,
+        }
+
+    async def _async_run_locked(self, *, dry_run: bool = False) -> dict[str, Any]:
         """Run one calendar check cycle while holding the runner lock."""
         if self._memory is None:
             await self.async_load()
@@ -159,30 +210,44 @@ class LeaveByRunner:
 
         now = dt_util.now()
         pruned = prune_memory(self._memory, now, max_age_hours=MEMORY_RETENTION_HOURS)
-        memory_dirty = pruned != self._memory
-        self._memory = pruned
+        memory_dirty = False
+        if not dry_run:
+            memory_dirty = pruned != self._memory
+            self._memory = pruned
+        memory = pruned if dry_run else self._memory
+
+        report: dict[str, Any] = {
+            "dry_run": dry_run,
+            "checked_at": now.isoformat(),
+            "skipped_reason": None,
+            "events_checked": 0,
+            "events": [],
+        }
 
         cfg = _merged_config(self.entry)
         calendars: list[str] = list(cfg.get(CONF_CALENDARS) or [])
         if not calendars:
+            report["skipped_reason"] = "no_calendars"
             if memory_dirty:
                 await self._async_save_memory()
-            return
+            return report
 
         person: str = str(cfg.get(CONF_PERSON) or "").strip()
         require_home: bool = bool(cfg.get(CONF_REQUIRE_HOME, DEFAULT_REQUIRE_HOME))
         is_person_home = not person or self.hass.states.is_state(person, "home")
         if require_home and not is_person_home:
+            report["skipped_reason"] = "person_not_home"
             if memory_dirty:
                 await self._async_save_memory()
-            return
+            return report
 
         home_coords = get_home_coordinates(self.hass)
         if home_coords is None:
             _LOGGER.warning("Leave-by skipped: zone.home has no latitude/longitude configured")
+            report["skipped_reason"] = "no_home_zone"
             if memory_dirty:
                 await self._async_save_memory()
-            return
+            return report
         home_lat, home_lon = home_coords
 
         phone_lead = _read_number_override(
@@ -235,9 +300,10 @@ class LeaveByRunner:
         notify_service = normalize_notify_service(cfg.get(CONF_NOTIFY_SERVICE))
         speech_action: list[dict[str, Any]] = list(cfg.get(CONF_SPEECH_ACTION) or [])
         if not notify_service and not speech_action:
+            report["skipped_reason"] = "no_notifications_configured"
             if memory_dirty:
                 await self._async_save_memory()
-            return
+            return report
         tag_bike = str(cfg.get(CONF_TAG_BIKE, DEFAULT_TAG_BIKE))
         tag_transit = str(cfg.get(CONF_TAG_TRANSIT, DEFAULT_TAG_TRANSIT))
 
@@ -252,17 +318,20 @@ class LeaveByRunner:
             )
         except HomeAssistantError as err:
             _LOGGER.warning("Leave-by failed to read calendars: %s", err)
+            report["skipped_reason"] = "calendar_error"
             if memory_dirty:
                 await self._async_save_memory()
-            return
+            return report
 
         if not isinstance(agenda, dict):
+            report["skipped_reason"] = "invalid_calendar_response"
             if memory_dirty:
                 await self._async_save_memory()
-            return
+            return report
 
         events = filter_events(agenda, ignore_list, exclude_list, exact_list)
         local_tz = dt_util.get_default_time_zone()
+        events_report: list[dict[str, Any]] = report["events"]
 
         for event in events:
             start_dt = dt_util.parse_datetime(str(event.get("start") or ""))
@@ -274,16 +343,29 @@ class LeaveByRunner:
 
             until_start = round((start_local - now).total_seconds() / 60)
             key = event_memory_key(start_local, str(event.get("summary") or ""))
+            event_info: dict[str, Any] = {
+                "summary": str(event.get("summary") or ""),
+                "start": start_local.isoformat(),
+                "location": str(event.get("location") or ""),
+                "until_start_min": until_start,
+            }
 
             if not (0 < until_start <= horizon_min):
+                event_info["status"] = "outside_horizon"
+                events_report.append(event_info)
                 continue
-            if f"FP|{key}" in self._memory:
+            if f"FP|{key}" in memory:
+                event_info["status"] = "already_sent"
+                events_report.append(event_info)
                 continue
-            phone_sent = any(item.startswith(f"P|{key}|") for item in self._memory)
-            if f"S|{key}" in self._memory and (phone_sent or not notify_service):
+            phone_sent = any(item.startswith(f"P|{key}|") for item in memory)
+            if f"S|{key}" in memory and (phone_sent or not notify_service):
+                event_info["status"] = "already_sent"
+                events_report.append(event_info)
                 continue
 
             prefer = resolve_mode_preference(event, bike_list, nobike_list, tag_bike, tag_transit)
+            event_info["prefer"] = prefer
             arrival_local = start_local - timedelta(minutes=buffer_min)
             trip = await self.client.async_travel_time(
                 address=str(event.get("location") or ""),
@@ -298,6 +380,18 @@ class LeaveByRunner:
             leave_at_iso = trip.get("leave_at_iso")
             if error_code or not leave_at_iso:
                 fail_reason = str(error_code or ERROR_API_ERROR)
+                title, message = build_failure_message(event, start_local, fail_reason, language)
+                event_info.update(
+                    {
+                        "status": "error",
+                        "error": fail_reason,
+                        "title": title,
+                        "message": message,
+                    }
+                )
+                events_report.append(event_info)
+                if dry_run:
+                    continue
                 _LOGGER.warning(
                     "Leave-by could not plan trip for '%s' (%s): %s",
                     event.get("summary"),
@@ -305,15 +399,15 @@ class LeaveByRunner:
                     fail_reason,
                 )
                 fail_notify_key = f"F|{key}"
-                if notify_service and fail_notify_key not in self._memory:
-                    title, message = build_failure_message(
-                        event, start_local, fail_reason, language
-                    )
-                    if await self._async_send_phone_notification(
+                if (
+                    notify_service
+                    and fail_notify_key not in self._memory
+                    and await self._async_send_phone_notification(
                         notify_service, key, title, message
-                    ):
-                        self._memory[fail_notify_key] = now.isoformat()
-                        memory_dirty = True
+                    )
+                ):
+                    self._memory[fail_notify_key] = now.isoformat()
+                    memory_dirty = True
                 notice_done = not notify_service or fail_notify_key in self._memory
                 if notice_done and fail_reason in (ERROR_ADDRESS_NOT_FOUND, ERROR_NO_ROUTE):
                     self._memory[f"FP|{key}"] = now.isoformat()
@@ -329,33 +423,60 @@ class LeaveByRunner:
 
             phone_key = f"P|{key}|{trip['leave_at']}"
             phone_due = (
-                until_leave <= phone_lead and bool(notify_service) and phone_key not in self._memory
+                until_leave <= phone_lead and bool(notify_service) and phone_key not in memory
             )
             speech_due = (
                 bool(speech_action)
                 and until_leave <= speech_lead
-                and f"S|{key}" not in self._memory
+                and f"S|{key}" not in memory
                 and is_person_home
             )
             done_without_speech = (
                 not speech_action
                 and until_leave <= 0
-                and (not notify_service or phone_due or phone_key in self._memory)
+                and (not notify_service or phone_due or phone_key in memory)
+            )
+
+            event_info.update(
+                {
+                    "best": trip.get("best"),
+                    "travel_min": trip.get("travel_min"),
+                    "leave_at": trip.get("leave_at"),
+                    "until_leave_min": until_leave,
+                    "phone_due": phone_due,
+                    "speech_due": speech_due,
+                }
             )
 
             if not phone_due and not speech_due and not done_without_speech:
+                event_info["status"] = "waiting"
+                if dry_run:
+                    title, message, speech = build_trip_messages(
+                        event, start_local, trip, until_leave, language
+                    )
+                    event_info.update({"title": title, "message": message, "speech": speech})
+                events_report.append(event_info)
                 continue
 
             title, message, speech = build_trip_messages(
                 event, start_local, trip, until_leave, language
             )
+            event_info.update({"title": title, "message": message, "speech": speech})
 
+            if dry_run:
+                event_info["status"] = "due" if (phone_due or speech_due) else "waiting"
+                events_report.append(event_info)
+                continue
+
+            sent_phone = False
             if phone_due and await self._async_send_phone_notification(
                 notify_service, key, title, message
             ):
                 self._memory[phone_key] = now.isoformat()
                 memory_dirty = True
+                sent_phone = True
 
+            spoken = False
             if speech_due:
                 attempts = self._speech_attempts.pop(key, 0) + 1
                 spoken = await self._async_run_speech_action(speech_action, speech, title)
@@ -368,8 +489,19 @@ class LeaveByRunner:
                 self._memory[f"S|{key}"] = now.isoformat()
                 memory_dirty = True
 
+            event_info.update(
+                {
+                    "status": "sent" if (sent_phone or spoken) else "waiting",
+                    "phone_sent": sent_phone,
+                    "speech_sent": spoken,
+                }
+            )
+            events_report.append(event_info)
+
+        report["events_checked"] = len(events_report)
         if memory_dirty:
             await self._async_save_memory()
+        return report
 
     async def _async_send_phone_notification(
         self,

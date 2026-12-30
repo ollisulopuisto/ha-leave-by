@@ -20,6 +20,8 @@ from .api import DigitransitClient
 from .const import (
     ATTR_ADDRESS,
     ATTR_ARRIVAL,
+    ATTR_CHANNEL,
+    ATTR_DRY_RUN,
     ATTR_ENTRY_ID,
     ATTR_PREFER,
     ATTR_ROUTER,
@@ -29,8 +31,11 @@ from .const import (
     DOMAIN,
     PREFER_OPTIONS,
     ROUTER_OPTIONS,
+    SERVICE_CHECK_NOW,
+    SERVICE_TEST_NOTIFICATION,
     SERVICE_TRAVEL_TIME,
     STORAGE_VERSION,
+    TEST_CHANNEL_OPTIONS,
 )
 from .scheduler import LeaveByRunner, get_home_coordinates
 
@@ -42,6 +47,20 @@ TRAVEL_TIME_SCHEMA = vol.Schema(
         vol.Required(ATTR_ARRIVAL): cv.string,
         vol.Optional(ATTR_PREFER, default="auto"): vol.In(PREFER_OPTIONS),
         vol.Optional(ATTR_ROUTER): vol.In(ROUTER_OPTIONS),
+        vol.Optional(ATTR_ENTRY_ID): cv.string,
+    }
+)
+
+TEST_NOTIFICATION_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CHANNEL, default="all"): vol.In(TEST_CHANNEL_OPTIONS),
+        vol.Optional(ATTR_ENTRY_ID): cv.string,
+    }
+)
+
+CHECK_NOW_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_DRY_RUN, default=True): cv.boolean,
         vol.Optional(ATTR_ENTRY_ID): cv.string,
     }
 )
@@ -100,12 +119,36 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
         return result
 
+    async def _async_handle_test_notification(call: ServiceCall) -> ServiceResponse:
+        entry = _pick_entry(hass, call.data.get(ATTR_ENTRY_ID))
+        return await entry.runtime_data.runner.async_test_notification(
+            channel=call.data[ATTR_CHANNEL]
+        )
+
+    async def _async_handle_check_now(call: ServiceCall) -> ServiceResponse:
+        entry = _pick_entry(hass, call.data.get(ATTR_ENTRY_ID))
+        return await entry.runtime_data.runner.async_check_now(dry_run=call.data[ATTR_DRY_RUN])
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_TRAVEL_TIME,
         _async_handle_travel_time,
         schema=TRAVEL_TIME_SCHEMA,
         supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_TEST_NOTIFICATION,
+        _async_handle_test_notification,
+        schema=TEST_NOTIFICATION_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CHECK_NOW,
+        _async_handle_check_now,
+        schema=CHECK_NOW_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
     return True
 

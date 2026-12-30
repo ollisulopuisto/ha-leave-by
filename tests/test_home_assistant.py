@@ -311,3 +311,228 @@ async def test_optional_fields_can_be_cleared(
     await hass.config_entries.options.async_configure(form["flow_id"], required)
     await hass.async_block_till_done()
     assert {key: entry.options[key] for key in values} == dict.fromkeys(values, "")
+
+
+# --- Testing actions
+
+
+async def test_test_notification_sends_phone_and_speech(
+    hass: HomeAssistant, start: datetime
+) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    spoken = async_mock_service(hass, "tts", "say")
+    entry = await _setup(hass, speech_action=ANNOUNCE, phone_lead_min=0, speech_lead_min=0)
+    memory_before = dict(entry.runtime_data.runner._memory or {})
+    assert (len(sent), len(spoken)) == (0, 0)
+
+    result = await hass.services.async_call(
+        DOMAIN,
+        "test_notification",
+        {"entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert result["phone_sent"] is True
+    assert result["phone_status"] == "sent"
+    assert result["speech_sent"] is True
+    assert result["speech_status"] == "sent"
+    assert result["title"].startswith("Leave-by test at ")
+    assert "{{" not in spoken[0].data["message"]
+    assert len(sent) == 1
+    assert sent[0].data["data"]["tag"] == "leave-by-test"
+    assert len(spoken) == 1
+    assert entry.runtime_data.runner._memory == memory_before
+
+
+async def test_test_notification_finnish_and_channel_filter(
+    hass: HomeAssistant, start: datetime
+) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    spoken = async_mock_service(hass, "tts", "say")
+    entry = await _setup(
+        hass, language="fi", speech_action=ANNOUNCE, phone_lead_min=0, speech_lead_min=0
+    )
+
+    phone_only = await hass.services.async_call(
+        DOMAIN,
+        "test_notification",
+        {"channel": "phone", "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert phone_only["phone_status"] == "sent"
+    assert phone_only["speech_status"] == "skipped"
+    assert phone_only["title"].startswith("Leave-by-testi klo ")
+    assert (len(sent), len(spoken)) == (1, 0)
+
+    speech_only = await hass.services.async_call(
+        DOMAIN,
+        "test_notification",
+        {"channel": "speech", "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert speech_only["phone_status"] == "skipped"
+    assert speech_only["speech_status"] == "sent"
+    assert (len(sent), len(spoken)) == (1, 1)
+
+
+async def test_test_notification_reports_missing_and_failed_channels(
+    hass: HomeAssistant, start: datetime
+) -> None:
+    _flaky_service(hass, "notify", "phone", failures=99)
+    entry = await _setup(hass, speech_action=[], phone_lead_min=0, speech_lead_min=0)
+
+    result = await hass.services.async_call(
+        DOMAIN,
+        "test_notification",
+        {"entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert result["phone_sent"] is False
+    assert result["phone_status"] == "failed"
+    assert result["speech_sent"] is False
+    assert result["speech_status"] == "not_configured"
+
+
+async def test_check_now_dry_run_reports_without_sending(
+    hass: HomeAssistant, start: datetime
+) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    spoken = async_mock_service(hass, "tts", "say")
+    # Set lead times so initial setup check does not send; then raise them via options-like data.
+    entry = await _setup(
+        hass, speech_action=ANNOUNCE, phone_lead_min=5, speech_lead_min=5, horizon_min=120
+    )
+    assert (len(sent), len(spoken)) == (0, 0)
+    memory_before = dict(entry.runtime_data.runner._memory or {})
+
+    waiting = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"dry_run": True, "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert waiting["dry_run"] is True
+    assert waiting["skipped_reason"] is None
+    assert waiting["events_checked"] == 1
+    event_report = waiting["events"][0]
+    assert event_report["status"] == "waiting"
+    assert event_report["summary"] == "Dentist"
+    assert event_report["prefer"] == "transit"
+    assert event_report["travel_min"] == 20
+    assert event_report["phone_due"] is False
+    assert event_report["speech_due"] is False
+    assert "Bus 55" in event_report["message"]
+    assert (len(sent), len(spoken)) == (0, 0)
+    assert entry.runtime_data.runner._memory == memory_before
+
+    # Live run (dry_run=False) sends once a notification is due.
+    hass.config_entries.async_update_entry(
+        entry, options={"phone_lead_min": 60, "speech_lead_min": 60}
+    )
+    await hass.async_block_till_done()
+    assert (len(sent), len(spoken)) == (1, 1)
+
+    after_sent = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"dry_run": True, "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert after_sent["events"][0]["status"] == "already_sent"
+
+
+async def test_check_now_reports_skipped_and_outside_horizon_and_error(
+    hass: HomeAssistant, start: datetime, aioclient_mock: Any
+) -> None:
+    async_mock_service(hass, "notify", "phone")
+    hass.states.async_set("person.x", "not_home")
+    entry = await _setup(hass, person="person.x", require_home=True)
+
+    skipped = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert skipped["skipped_reason"] == "person_not_home"
+    assert skipped["events_checked"] == 0
+
+    hass.states.async_set("person.x", "home")
+    hass.config_entries.async_update_entry(entry, options={"horizon_min": 30})
+    await hass.async_block_till_done()
+    outside = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert outside["events"][0]["status"] == "outside_horizon"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(DIGITRANSIT_GEOCODE_URL, json={"features": []})
+    hass.config_entries.async_update_entry(entry, options={"horizon_min": 120})
+    await hass.async_block_till_done()
+    errored = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"dry_run": True, "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert errored["events"][0]["status"] == "already_sent"
+
+    # Fresh runner without saved failure memory reports the lookup error in dry_run.
+    entry.runtime_data.runner._memory = {}
+    errored = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"dry_run": True, "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert errored["events"][0]["status"] == "error"
+    assert errored["events"][0]["error"] == "address_not_found"
+    assert "address not found" in errored["events"][0]["message"]
+    assert entry.runtime_data.runner._memory == {}
+
+
+async def test_check_now_dry_run_due_and_live_run(hass: HomeAssistant, start: datetime) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    spoken = async_mock_service(hass, "tts", "say")
+    hass.states.async_set("person.x", "not_home")
+    entry = await _setup(hass, person="person.x", require_home=True, speech_action=ANNOUNCE)
+    assert (len(sent), len(spoken)) == (0, 0)
+
+    # Person returns home; notifications are now due without any timer firing.
+    hass.states.async_set("person.x", "home")
+    dry = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"dry_run": True, "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert dry["events"][0]["status"] == "due"
+    assert dry["events"][0]["phone_due"] is True
+    assert dry["events"][0]["speech_due"] is True
+    assert (len(sent), len(spoken)) == (0, 0)
+
+    live = await hass.services.async_call(
+        DOMAIN,
+        "check_now",
+        {"dry_run": False, "entry_id": entry.entry_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert live["dry_run"] is False
+    assert live["events"][0]["status"] == "sent"
+    assert live["events"][0]["phone_sent"] is True
+    assert live["events"][0]["speech_sent"] is True
+    assert (len(sent), len(spoken)) == (1, 1)

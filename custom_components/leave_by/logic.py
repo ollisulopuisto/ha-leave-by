@@ -41,6 +41,8 @@ WORDS: dict[str, dict[str, Any]] = {
             "RAIL": "Train",
             "FERRY": "Ferry",
         },
+        "test_summary": "Leave-by test",
+        "test_stop": "Test stop",
     },
     "fi": {
         "leave_in": "Lähde {t} päästä ({at}).",
@@ -75,6 +77,8 @@ WORDS: dict[str, dict[str, Any]] = {
             "RAIL": "Juna",
             "FERRY": "Lautta",
         },
+        "test_summary": "Leave-by-testi",
+        "test_stop": "Testipysäkki",
     },
 }
 
@@ -252,6 +256,24 @@ def build_failure_message(
     reason = w["reasons"].get(error_code, error_code)
     message = w["fail_message"].format(location=location, reason=reason)
     return title, message
+
+
+def build_test_messages(now_local: datetime, language: str) -> tuple[str, str, str]:
+    """Build sample (title, phone_message, speech_message) for testing notifications."""
+    w = get_words(language)
+    start_local = now_local + timedelta(minutes=50)
+    event = {"summary": w["test_summary"]}
+    trip = {
+        "best": "transit",
+        "travel_min": 20,
+        "leave_at": (now_local + timedelta(minutes=20)).strftime("%H:%M"),
+        "arrive_at": (start_local - timedelta(minutes=10)).strftime("%H:%M"),
+        "transit_line": "55",
+        "transit_vehicle": "BUS",
+        "transit_stop": w["test_stop"],
+        "transit_departs_at": (now_local + timedelta(minutes=22)).strftime("%H:%M"),
+    }
+    return build_trip_messages(event, start_local, trip, until_leave=20, language=language)
 
 
 def prune_memory(

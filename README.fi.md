@@ -38,12 +38,13 @@ Avaa **Asetukset → Laitteet ja palvelut → Leave-by → Määritä**:
 
 Kulkutavan järjestys: tapahtuman tagi > avainsanalistat > nopeampi (pyörä vs. joukkoliikenne).
 
-## Toiminto: `leave_by.travel_time`
+## Toiminnot
 
-Voit kutsua toimintoa `leave_by.travel_time` suoraan automaatioista tai skripteistä (palauttaa vastauksen):
+Näitä voi kutsua **Kehittäjätyökalut → Toiminnot** -näkymästä, automaatioista tai skripteistä:
 
-- Syötteet: `address`, `arrival`, valinnaiset `prefer` (`auto` | `bike` | `transit`), `router` (`hsl` | `waltti` | `finland`), `entry_id`.
-- Palauttaa: `transit_min`, `bike_min`, `best`, `travel_min`, `leave_at`, `leave_at_iso`, `arrive_at`, linja- ja pysäkkitiedot (tai `error`).
+- **`leave_by.travel_time`** (palauttaa vastauksen): laskee joukkoliikenne- ja pyöräreitit kotoa (`zone.home`) annetulle `address`- ja `arrival`-arvolle (valinnaiset `prefer`: `auto` | `bike` | `transit`, `router`, `entry_id`). Palauttaa kentät `transit_min`, `bike_min`, `best`, `travel_min`, `leave_at`, `leave_at_iso`, `arrive_at`, linja- ja pysäkkitiedot (tai `error`).
+- **`leave_by.test_notification`**: lähettää esimerkkipuhelinilmoituksen ja/tai -kuulutuksen nykyisillä asetuksilla muuttamatta ilmoitusmuistia (valinnainen `channel`: `all` | `phone` | `speech`, `entry_id`). Palauttaa haluttaessa lähetystilan ja muodostetut viestit.
+- **`leave_by.check_now`**: ajaa kalenteritarkistuksen heti (valinnainen `dry_run`: oletuksena `true`, `entry_id`). Kuiva-ajona raportoi, mitä lähetettäisiin (myös ohitussyyt, reittitulokset ja viestien esikatselun) lähettämättä ilmoituksia tai muuttamatta muistia.
 
 ## Vanha manuaalinen asennus (package + blueprint)
 

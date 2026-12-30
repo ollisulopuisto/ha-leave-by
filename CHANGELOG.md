@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Calendar Versioning (CalVer)](https://calver.org/) (`vYY.MM.DD.N`).
 
+## [v26.12.31.7] - 2026-12-31
+
+### Added
+- `leave_by.test_notification` action to send a sample phone notification and/or spoken announcement using the configured language and actions without modifying notification memory.
+- `leave_by.check_now` action (defaults to `dry_run: true`) to run a calendar check immediately and return diagnostic status, route details, and preview messages.
+
 ## [v26.12.31.1] - 2026-12-31
 
 ### Fixed

@@ -144,6 +144,34 @@
           "description": "Optional config entry to use if multiple Leave-by instances are configured."
         }
       }
+    },
+    "test_notification": {
+      "name": "Send test notification",
+      "description": "Sends a sample phone notification and/or announcement using your configured settings without changing notification memory.",
+      "fields": {
+        "channel": {
+          "name": "Channel",
+          "description": "Which notification channels to test: all, phone, or speech."
+        },
+        "entry_id": {
+          "name": "Leave-by entry",
+          "description": "Optional config entry to use if multiple Leave-by instances are configured."
+        }
+      }
+    },
+    "check_now": {
+      "name": "Check calendar now",
+      "description": "Runs the calendar check immediately. Defaults to dry run, returning what would be sent without sending notifications or updating memory.",
+      "fields": {
+        "dry_run": {
+          "name": "Dry run",
+          "description": "When enabled, report planned notifications without sending them or changing memory."
+        },
+        "entry_id": {
+          "name": "Leave-by entry",
+          "description": "Optional config entry to use if multiple Leave-by instances are configured."
+        }
+      }
     }
   }
 }

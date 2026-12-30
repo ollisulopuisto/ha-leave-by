@@ -1116,7 +1116,7 @@ wheels = [
 
 [[package]]
 name = "ha-leave-by"
-version = "26.12.31.1"
+version = "26.12.31.7"
 source = { virtual = "." }
 
 [package.dev-dependencies]

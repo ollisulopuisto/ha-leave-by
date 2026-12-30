@@ -144,6 +144,34 @@
           "description": "Valinnainen instanssi, jos käytössä on useita Leave-by-määrityksiä."
         }
       }
+    },
+    "test_notification": {
+      "name": "Lähetä testi-ilmoitus",
+      "description": "Lähettää esimerkkipuhelinilmoituksen ja/tai -kuulutuksen nykyisillä asetuksilla muuttamatta ilmoitusmuistia.",
+      "fields": {
+        "channel": {
+          "name": "Kanava",
+          "description": "Mitä ilmoituskanavia testataan: all (kaikki), phone (puhelin) tai speech (kuulutus)."
+        },
+        "entry_id": {
+          "name": "Leave-by-instanssi",
+          "description": "Valinnainen instanssi, jos käytössä on useita Leave-by-määrityksiä."
+        }
+      }
+    },
+    "check_now": {
+      "name": "Tarkista kalenteri nyt",
+      "description": "Ajaa kalenteritarkistuksen heti. Oletuksena kuiva-ajo (dry run), joka palauttaa raportin lähettämättä ilmoituksia tai muuttamatta muistia.",
+      "fields": {
+        "dry_run": {
+          "name": "Kuiva-ajo",
+          "description": "Kun käytössä, palauttaa suunnitellut ilmoitukset lähettämättä niitä tai muuttamatta muistia."
+        },
+        "entry_id": {
+          "name": "Leave-by-instanssi",
+          "description": "Valinnainen instanssi, jos käytössä on useita Leave-by-määrityksiä."
+        }
+      }
     }
   }
 }

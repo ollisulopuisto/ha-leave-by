@@ -32,3 +32,33 @@ travel_time:
       selector:
         config_entry:
           integration: leave_by
+
+test_notification:
+  fields:
+    channel:
+      required: false
+      default: all
+      selector:
+        select:
+          options:
+            - all
+            - phone
+            - speech
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: leave_by
+
+check_now:
+  fields:
+    dry_run:
+      required: false
+      default: true
+      selector:
+        boolean:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: leave_by

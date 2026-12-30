@@ -38,12 +38,13 @@ Open **Settings → Devices & services → Leave-by → Configure** to edit ever
 
 Travel mode order: tag in the event > keyword lists > the faster of bike and transit.
 
-## Action: `leave_by.travel_time`
+## Actions
 
-You can call `leave_by.travel_time` directly from automations or scripts (with response):
+You can call these from **Developer tools → Actions**, automations, or scripts:
 
-- Inputs: `address`, `arrival`, optional `prefer` (`auto` | `bike` | `transit`), `router` (`hsl` | `waltti` | `finland`), `entry_id`.
-- Returns: `transit_min`, `bike_min`, `best`, `travel_min`, `leave_at`, `leave_at_iso`, `arrive_at`, line and stop details (or `error`).
+- **`leave_by.travel_time`** (with response): calculates transit and bike routes from `zone.home` for an `address` and `arrival` (optional `prefer`: `auto` | `bike` | `transit`, `router`, `entry_id`). Returns `transit_min`, `bike_min`, `best`, `travel_min`, `leave_at`, `leave_at_iso`, `arrive_at`, line and stop details (or `error`).
+- **`leave_by.test_notification`**: sends a sample phone notification and/or announcement using your configured settings without touching notification memory (optional `channel`: `all` | `phone` | `speech`, `entry_id`). Optionally returns delivery status and rendered messages.
+- **`leave_by.check_now`**: runs the calendar check immediately (optional `dry_run`: defaults to `true`, `entry_id`). In dry-run mode it reports what would be sent—including skipped reasons, route results, and preview messages—without sending notifications or changing memory.
 
 ## Legacy manual installation (package + blueprint)
 

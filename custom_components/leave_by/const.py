@@ -64,11 +64,16 @@ MAX_SPEECH_ATTEMPTS = 3
 
 # Service constants
 SERVICE_TRAVEL_TIME = "travel_time"
+SERVICE_TEST_NOTIFICATION = "test_notification"
+SERVICE_CHECK_NOW = "check_now"
 ATTR_ADDRESS = "address"
 ATTR_ARRIVAL = "arrival"
 ATTR_PREFER = "prefer"
 ATTR_ROUTER = "router"
 ATTR_ENTRY_ID = "entry_id"
+ATTR_CHANNEL = "channel"
+ATTR_DRY_RUN = "dry_run"
+TEST_CHANNEL_OPTIONS = ["all", "phone", "speech"]
 
 # Error codes returned by DigitransitClient / travel_time lookup
 ERROR_ADDRESS_NOT_FOUND = "address_not_found"
