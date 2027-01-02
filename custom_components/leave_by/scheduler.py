@@ -413,11 +413,13 @@ class LeaveByRunner:
                 ],
                 return_exceptions=True,
             )
-            for entry, result in zip(waiting_for_trip, results):
+            for entry, result in zip(waiting_for_trip, results, strict=True):
                 # A trip that blew up is the same failure it was when the call
                 # was awaited in the loop: this event reports an API error and
                 # the others are planned anyway.
-                entry["trip"] = {"error": ERROR_API_ERROR} if isinstance(result, BaseException) else result
+                entry["trip"] = (
+                    {"error": ERROR_API_ERROR} if isinstance(result, BaseException) else result
+                )
 
         for entry in planned:
             event = entry["event"]
