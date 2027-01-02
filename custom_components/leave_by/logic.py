@@ -322,8 +322,12 @@ def parse_itinerary_result(
     prefer: str,
     dest_lat: float,
     dest_lon: float,
+    bike_factor: float = 1.0,
 ) -> dict[str, Any]:
-    """Combine Digitransit transit and bike responses into a structured result dict."""
+    """Combine Digitransit transit and bike responses into a structured result dict.
+
+    `bike_factor` scales the bike time, for example 0.7 for an e-bike.
+    """
     tz = arrival_local.tzinfo
 
     t_itin = _extract_first_itinerary(transit_response)
@@ -332,7 +336,11 @@ def parse_itinerary_result(
     transit_min = (
         math.ceil(int(t_itin["duration"]) / 60) if t_itin and "duration" in t_itin else None
     )
-    bike_min = math.ceil(int(b_itin["duration"]) / 60) if b_itin and "duration" in b_itin else None
+    bike_min = (
+        math.ceil(round(int(b_itin["duration"]) * bike_factor / 60, 6))
+        if b_itin and "duration" in b_itin
+        else None
+    )
 
     if transit_min is None and bike_min is None:
         return {

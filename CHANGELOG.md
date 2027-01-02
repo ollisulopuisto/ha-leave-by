@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Calendar Versioning (CalVer)](https://calver.org/) (`vYY.MM.DD.N`).
 
+## [v27.01.02.1] - 2027-01-02
+
+### Added
+- Bike time multiplier (Notifications & timing), with an optional helper override: for example 0.7 for an e-bike. It is applied before the faster of bike and transit is chosen, in both calendar alerts and the `leave_by.travel_time` action. The default 1 keeps the route planner's estimate.
+
 ## [v26.12.31.7] - 2026-12-31
 
 ### Added

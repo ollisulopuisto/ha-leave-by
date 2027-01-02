@@ -8,6 +8,7 @@
 - v26.12.31.1: announcement templates, retries of failed notifications and clearing of optional
   fields fixed. Tests now run the integration inside Home Assistant (checked on 2026.3.0 and
   2026.10.4). Not released yet.
+- v27.01.02.1: bike time multiplier. Not released yet; not tried on a live Home Assistant.
 
 ## HACS default listing
 
@@ -22,4 +23,5 @@
 
 ## Ideas
 
+- Optional spoken reminder when no route is found (now only the phone gets a notice).
 - Add `categories` to the manifest (for example `vehicles_transport.public_transport`).

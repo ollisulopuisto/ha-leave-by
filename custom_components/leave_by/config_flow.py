@@ -30,6 +30,8 @@ from .const import (
     CONF_ALWAYS_BIKE_ENTITY,
     CONF_ALWAYS_BIKE_KEYWORDS,
     CONF_API_KEY,
+    CONF_BIKE_FACTOR,
+    CONF_BIKE_FACTOR_ENTITY,
     CONF_BUFFER_ENTITY,
     CONF_BUFFER_MIN,
     CONF_CALENDARS,
@@ -53,6 +55,7 @@ from .const import (
     CONF_SPEECH_LEAD_MIN,
     CONF_TAG_BIKE,
     CONF_TAG_TRANSIT,
+    DEFAULT_BIKE_FACTOR,
     DEFAULT_BUFFER_MIN,
     DEFAULT_HORIZON_MIN,
     DEFAULT_IGNORE_LOCATIONS,
@@ -142,6 +145,12 @@ def _build_notifications_schema(current: dict[str, Any], include_person: bool) -
             default=int(current.get(CONF_HORIZON_MIN, DEFAULT_HORIZON_MIN)),
         )
     ] = _number_selector(15, 360)
+    fields[
+        vol.Optional(
+            CONF_BIKE_FACTOR,
+            default=float(current.get(CONF_BIKE_FACTOR, DEFAULT_BIKE_FACTOR)),
+        )
+    ] = NumberSelector(NumberSelectorConfig(min=0.3, max=2, step=0.05, mode=NumberSelectorMode.BOX))
     return vol.Schema(fields)
 
 
@@ -247,6 +256,7 @@ class LeaveByConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 CONF_BUFFER_MIN: int(user_input.get(CONF_BUFFER_MIN, DEFAULT_BUFFER_MIN)),
                 CONF_HORIZON_MIN: int(user_input.get(CONF_HORIZON_MIN, DEFAULT_HORIZON_MIN)),
+                CONF_BIKE_FACTOR: float(user_input.get(CONF_BIKE_FACTOR, DEFAULT_BIKE_FACTOR)),
             }
             title = data.pop(CONF_NAME, DEFAULT_NAME)
             return self.async_create_entry(title=title, data=data)
@@ -342,6 +352,7 @@ class LeaveByOptionsFlow(OptionsFlow):
                     ),
                     CONF_BUFFER_MIN: int(user_input.get(CONF_BUFFER_MIN, DEFAULT_BUFFER_MIN)),
                     CONF_HORIZON_MIN: int(user_input.get(CONF_HORIZON_MIN, DEFAULT_HORIZON_MIN)),
+                    CONF_BIKE_FACTOR: float(user_input.get(CONF_BIKE_FACTOR, DEFAULT_BIKE_FACTOR)),
                 }
             )
 
@@ -393,6 +404,7 @@ class LeaveByOptionsFlow(OptionsFlow):
                     CONF_PHONE_LEAD_ENTITY: str(user_input.get(CONF_PHONE_LEAD_ENTITY) or ""),
                     CONF_SPEECH_LEAD_ENTITY: str(user_input.get(CONF_SPEECH_LEAD_ENTITY) or ""),
                     CONF_BUFFER_ENTITY: str(user_input.get(CONF_BUFFER_ENTITY) or ""),
+                    CONF_BIKE_FACTOR_ENTITY: str(user_input.get(CONF_BIKE_FACTOR_ENTITY) or ""),
                     CONF_HORIZON_ENTITY: str(user_input.get(CONF_HORIZON_ENTITY) or ""),
                     CONF_IGNORE_ENTITY: str(user_input.get(CONF_IGNORE_ENTITY) or ""),
                     CONF_ALWAYS_BIKE_ENTITY: str(user_input.get(CONF_ALWAYS_BIKE_ENTITY) or ""),
@@ -406,6 +418,7 @@ class LeaveByOptionsFlow(OptionsFlow):
                     _optional_number_entity(CONF_PHONE_LEAD_ENTITY, current),
                     _optional_number_entity(CONF_SPEECH_LEAD_ENTITY, current),
                     _optional_number_entity(CONF_BUFFER_ENTITY, current),
+                    _optional_number_entity(CONF_BIKE_FACTOR_ENTITY, current),
                     _optional_number_entity(CONF_HORIZON_ENTITY, current),
                     _optional_text_entity(CONF_IGNORE_ENTITY, current),
                     _optional_text_entity(CONF_ALWAYS_BIKE_ENTITY, current),

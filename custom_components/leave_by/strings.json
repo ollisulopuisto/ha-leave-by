@@ -23,7 +23,8 @@
           "speech_action": "Announcement action (receives variables message and title)",
           "speech_lead_min": "Announcement lead time",
           "buffer_min": "Arrive before event starts",
-          "horizon_min": "Look ahead"
+          "horizon_min": "Look ahead",
+          "bike_factor": "Bike time multiplier (1 = route planner's estimate, 0.7 for an e-bike)"
         }
       }
     },
@@ -62,7 +63,8 @@
           "speech_action": "Announcement action (receives variables message and title)",
           "speech_lead_min": "Announcement lead time",
           "buffer_min": "Arrive before event starts",
-          "horizon_min": "Look ahead"
+          "horizon_min": "Look ahead",
+          "bike_factor": "Bike time multiplier (1 = route planner's estimate, 0.7 for an e-bike)"
         }
       },
       "filters": {
@@ -88,7 +90,8 @@
           "horizon_entity": "Look ahead (helper)",
           "ignore_entity": "Ignore locations (helper)",
           "always_bike_entity": "Always bike keywords (helper)",
-          "never_bike_entity": "Never bike keywords (helper)"
+          "never_bike_entity": "Never bike keywords (helper)",
+          "bike_factor_entity": "Bike time multiplier (helper)"
         }
       },
       "api_key": {

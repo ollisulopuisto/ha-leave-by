@@ -1,6 +1,6 @@
 [project]
 name = "ha-leave-by"
-version = "26.12.31.7"
+version = "27.01.02.1"
 description = "Home Assistant custom integration for Finnish leave-by notifications using Digitransit."
 readme = "README.md"
 license = "MIT"

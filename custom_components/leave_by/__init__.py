@@ -37,7 +37,7 @@ from .const import (
     STORAGE_VERSION,
     TEST_CHANNEL_OPTIONS,
 )
-from .scheduler import LeaveByRunner, get_home_coordinates
+from .scheduler import LeaveByRunner, get_bike_factor, get_home_coordinates
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -116,6 +116,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             home_lon=home_coords[1],
             prefer=call.data[ATTR_PREFER],
             router=router,
+            bike_factor=get_bike_factor(hass, cfg),
         )
         return result
 

@@ -447,3 +447,24 @@ async def test_api_travel_time_partial_and_total_failure() -> None:
         "Kamppi", datetime(2026, 10, 6, 14, 0, tzinfo=HEL), 60.17, 24.94
     )
     assert res_mixed["error"] == ERROR_API_ERROR
+
+
+def test_bike_factor_shortens_bike_time_and_can_change_the_best_mode() -> None:
+    """An e-bike factor scales only the bike time, before the faster mode is chosen."""
+    arrival = datetime(2027, 1, 2, 15, 50, tzinfo=ZoneInfo("Europe/Helsinki"))
+
+    def plan(seconds: int) -> dict[str, Any]:
+        itinerary = {
+            "duration": seconds,
+            "start": "2027-01-02T15:20:00+02:00",
+            "end": "2027-01-02T15:50:00+02:00",
+            "legs": [],
+        }
+        return {"data": {"plan": {"itineraries": [itinerary]}}}
+
+    args = (arrival, plan(30 * 60), plan(35 * 60), "auto", 60.17, 24.94)
+    plain = parse_itinerary_result(*args)
+    assert (plain["best"], plain["bike_min"]) == ("transit", 35)
+    ebike = parse_itinerary_result(*args, bike_factor=0.7)
+    assert (ebike["best"], ebike["bike_min"], ebike["transit_min"]) == ("bike", 25, 30)
+    assert ebike["leave_at"] == "15:25"

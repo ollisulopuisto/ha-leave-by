@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -20,6 +21,8 @@ from .api import DigitransitClient
 from .const import (
     CONF_ALWAYS_BIKE_ENTITY,
     CONF_ALWAYS_BIKE_KEYWORDS,
+    CONF_BIKE_FACTOR,
+    CONF_BIKE_FACTOR_ENTITY,
     CONF_BUFFER_ENTITY,
     CONF_BUFFER_MIN,
     CONF_CALENDARS,
@@ -43,6 +46,7 @@ from .const import (
     CONF_SPEECH_LEAD_MIN,
     CONF_TAG_BIKE,
     CONF_TAG_TRANSIT,
+    DEFAULT_BIKE_FACTOR,
     DEFAULT_BUFFER_MIN,
     DEFAULT_HORIZON_MIN,
     DEFAULT_IGNORE_LOCATIONS,
@@ -93,6 +97,19 @@ def _read_number_override(hass: HomeAssistant, entity_id: str | None, fallback: 
         return int(float(state.state))
     except ValueError:
         return fallback
+
+
+def get_bike_factor(hass: HomeAssistant, cfg: dict[str, Any]) -> float:
+    """Return the bike time multiplier from the helper, the fixed setting, or 1.0."""
+    state = hass.states.get(str(cfg.get(CONF_BIKE_FACTOR_ENTITY) or ""))
+    for value in (state.state if state else None, cfg.get(CONF_BIKE_FACTOR)):
+        try:
+            factor = float(value or 0)
+        except ValueError:
+            continue
+        if math.isfinite(factor) and factor > 0:
+            return factor
+    return DEFAULT_BIKE_FACTOR
 
 
 def _read_text_override(hass: HomeAssistant, entity_id: str | None, fallback: str) -> str:
@@ -374,6 +391,7 @@ class LeaveByRunner:
                 home_lon=home_lon,
                 prefer=prefer,
                 router=router,
+                bike_factor=get_bike_factor(self.hass, cfg),
             )
 
             error_code = trip.get("error")

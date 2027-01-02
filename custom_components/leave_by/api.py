@@ -132,6 +132,7 @@ class DigitransitClient:
         home_lon: float,
         prefer: str = "auto",
         router: str = "hsl",
+        bike_factor: float = 1.0,
     ) -> dict[str, Any]:
         """Geocode address and fetch transit + bike travel times concurrently."""
         try:
@@ -171,6 +172,7 @@ class DigitransitClient:
             prefer=prefer,
             dest_lat=dest_lat,
             dest_lon=dest_lon,
+            bike_factor=bike_factor,
         )
         if result.get("error") == ERROR_NO_ROUTE and (transit_err or bike_err):
             return {"error": ERROR_API_ERROR, "dest_lat": dest_lat, "dest_lon": dest_lon}

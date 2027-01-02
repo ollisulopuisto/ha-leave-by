@@ -23,7 +23,8 @@
           "speech_action": "Kuulutustoiminto (saa muuttujat message ja title)",
           "speech_lead_min": "Kuulutus ennen lähtöä",
           "buffer_min": "Perillä ennen tapahtuman alkua",
-          "horizon_min": "Aikaikkuna eteenpäin"
+          "horizon_min": "Aikaikkuna eteenpäin",
+          "bike_factor": "Pyöräajan kerroin (1 = reittioppaan arvio, sähköpyörälle esim. 0,7)"
         }
       }
     },
@@ -62,7 +63,8 @@
           "speech_action": "Kuulutustoiminto (saa muuttujat message ja title)",
           "speech_lead_min": "Kuulutus ennen lähtöä",
           "buffer_min": "Perillä ennen tapahtuman alkua",
-          "horizon_min": "Aikaikkuna eteenpäin"
+          "horizon_min": "Aikaikkuna eteenpäin",
+          "bike_factor": "Pyöräajan kerroin (1 = reittioppaan arvio, sähköpyörälle esim. 0,7)"
         }
       },
       "filters": {
@@ -88,7 +90,8 @@
           "horizon_entity": "Aikaikkuna eteenpäin (apu-entiteetti)",
           "ignore_entity": "Ohitettavat sijainnit (apu-entiteetti)",
           "always_bike_entity": "Aina pyörällä -avainsanat (apu-entiteetti)",
-          "never_bike_entity": "Ei koskaan pyörällä -avainsanat (apu-entiteetti)"
+          "never_bike_entity": "Ei koskaan pyörällä -avainsanat (apu-entiteetti)",
+          "bike_factor_entity": "Pyöräajan kerroin (apu-entiteetti)"
         }
       },
       "api_key": {

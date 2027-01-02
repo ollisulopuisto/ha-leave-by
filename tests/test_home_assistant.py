@@ -536,3 +536,52 @@ async def test_check_now_dry_run_due_and_live_run(hass: HomeAssistant, start: da
     assert live["events"][0]["phone_sent"] is True
     assert live["events"][0]["speech_sent"] is True
     assert (len(sent), len(spoken)) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("options", "helper", "bike_min"),
+    [
+        ({}, None, 20),
+        ({"bike_factor": 0.7}, None, 14),
+        ({"bike_factor": 0.7, "bike_factor_entity": "input_number.ebike"}, "0.5", 10),
+        ({"bike_factor": 0.7, "bike_factor_entity": "input_number.ebike"}, "unknown", 14),
+        ({"bike_factor": 0.7, "bike_factor_entity": "input_number.ebike"}, "0", 14),
+    ],
+)
+async def test_bike_factor_in_action_and_alerts(
+    hass: HomeAssistant, start: datetime, options: dict[str, Any], helper: str | None, bike_min: int
+) -> None:
+    """The factor from the options or a helper is used by the action and the calendar check."""
+    if helper is not None:
+        hass.states.async_set("input_number.ebike", helper)
+    async_mock_service(hass, "notify", "phone")
+    entry = await _setup(hass, always_bike_keywords="dentist", tag_transit="", **options)
+    result = await hass.services.async_call(
+        DOMAIN,
+        "travel_time",
+        {"address": "Mannerheimintie 1", "arrival": start.isoformat(), "prefer": "bike"},
+        blocking=True,
+        return_response=True,
+    )
+    assert result is not None
+    assert result["bike_min"] == bike_min
+    report = await entry.runtime_data.runner.async_check_now(dry_run=True)
+    leave_at = start - timedelta(minutes=10 + bike_min)
+    assert report["events"][0]["leave_at"] == dt_util.as_local(leave_at).strftime("%H:%M")
+
+
+async def test_bike_factor_is_saved_from_the_options(hass: HomeAssistant, start: datetime) -> None:
+    entry = await _setup(hass)
+    for step, data in (
+        ("notifications", {"bike_factor": 0.7}),
+        ("helpers", {"bike_factor_entity": "input_number.ebike"}),
+    ):
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": step}
+        )
+        done = await hass.config_entries.options.async_configure(flow["flow_id"], data)
+        assert done["type"] == "create_entry"
+        await hass.async_block_till_done()
+    assert entry.options["bike_factor"] == 0.7
+    assert entry.options["bike_factor_entity"] == "input_number.ebike"

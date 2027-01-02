@@ -31,7 +31,7 @@ Open **Settings → Devices & services → Leave-by → Configure** to edit ever
 | Menu section | What |
 |---|---|
 | Calendars, router & presence | Digitransit router, message language, calendars, person + "only when home" |
-| Notifications & timing | Phone `notify` service (empty = off), announcement action (`message` & `title` variables), lead times, arrival buffer, look-ahead horizon |
+| Notifications & timing | Phone `notify` service (empty = off), announcement action (`message` & `title` variables), lead times, arrival buffer, look-ahead horizon, bike time multiplier (0.7 for an e-bike) |
 | Keywords & tags | Ignore locations, skip title substrings, exact title skip (splits on `/` for school subjects), always-bike / never-bike keywords, `#bike` / `#transit` tags |
 | Helper entity overrides | Optional `input_number` / `number` / `input_text` entities that override fixed values from a dashboard |
 | Update Digitransit API key | Replace and re-verify your API key |
