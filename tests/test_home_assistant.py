@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -585,3 +586,72 @@ async def test_bike_factor_is_saved_from_the_options(hass: HomeAssistant, start:
         await hass.async_block_till_done()
     assert entry.options["bike_factor"] == 0.7
     assert entry.options["bike_factor_entity"] == "input_number.ebike"
+
+
+async def test_plans_the_trips_together(
+    hass: HomeAssistant, aioclient_mock: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three events that each need a trip are planned with one wait, not three.
+
+    No freezer here on purpose: the count below needs the patched trip to sleep,
+    and a frozen clock stops the event loop's own timers with it.
+    """
+    now = dt_util.now()
+    hass.states.async_set("zone.home", "0", {"latitude": 60.2, "longitude": 24.9})
+    aioclient_mock.get(
+        DIGITRANSIT_GEOCODE_URL,
+        json={"features": [{"geometry": {"coordinates": [24.94, 60.17]}}]},
+    )
+    itinerary = {
+        "duration": 1200,
+        "start": (now + timedelta(minutes=5)).isoformat(),
+        "end": (now + timedelta(minutes=25)).isoformat(),
+        "legs": [
+            {
+                "mode": "BUS",
+                "from": {"name": "Home stop"},
+                "route": {"shortName": "55"},
+                "start": {"scheduledTime": (now + timedelta(minutes=5)).isoformat()},
+            }
+        ],
+    }
+    aioclient_mock.post(ROUTE_URL, json={"data": {"plan": {"itineraries": [itinerary]}}})
+
+    events = [
+        {
+            "start": (now + timedelta(minutes=minutes)).isoformat(),
+            "summary": f"Event {minutes}",
+            "description": "#transit",
+            "location": "Mannerheimintie 1",
+        }
+        for minutes in (45, 60, 75)
+    ]
+
+    async def get_events(call: ServiceCall) -> dict[str, Any]:
+        return {"calendar.a": {"events": events}}
+
+    hass.services.async_register(
+        "calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY
+    )
+    async_mock_service(hass, "notify", "phone")
+
+    from custom_components.leave_by.api import DigitransitClient
+
+    original = DigitransitClient.async_travel_time
+    in_flight = {"now": 0, "peak": 0}
+
+    async def counting(self: Any, *args: Any, **kwargs: Any) -> Any:
+        in_flight["now"] += 1
+        in_flight["peak"] = max(in_flight["peak"], in_flight["now"])
+        try:
+            await asyncio.sleep(0.02)
+            return await original(self, *args, **kwargs)
+        finally:
+            in_flight["now"] -= 1
+
+    monkeypatch.setattr(DigitransitClient, "async_travel_time", counting)
+
+    entry = await _setup(hass)
+    await _check(entry)
+
+    assert in_flight["peak"] == 3
