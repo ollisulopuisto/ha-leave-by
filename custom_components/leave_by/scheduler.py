@@ -350,6 +350,13 @@ class LeaveByRunner:
         local_tz = dt_util.get_default_time_zone()
         events_report: list[dict[str, Any]] = report["events"]
 
+        # The trips are planned before any of them is acted on. Each one is a
+        # round trip to Digitransit, so asking for them one after another made
+        # a check with five events wait five times over; asking together makes
+        # it wait once. What happens with a trip - the notifications, the
+        # memory - still runs in event order, below.
+        planned: list[dict[str, Any]] = []
+
         for event in events:
             start_dt = dt_util.parse_datetime(str(event.get("start") or ""))
             if start_dt is None:
@@ -366,34 +373,63 @@ class LeaveByRunner:
                 "location": str(event.get("location") or ""),
                 "until_start_min": until_start,
             }
+            entry: dict[str, Any] = {
+                "event": event,
+                "start_local": start_local,
+                "event_info": event_info,
+                "key": key,
+                "trip_args": None,
+            }
+            planned.append(entry)
 
             if not (0 < until_start <= horizon_min):
                 event_info["status"] = "outside_horizon"
-                events_report.append(event_info)
                 continue
             if f"FP|{key}" in memory:
                 event_info["status"] = "already_sent"
-                events_report.append(event_info)
                 continue
             phone_sent = any(item.startswith(f"P|{key}|") for item in memory)
             if f"S|{key}" in memory and (phone_sent or not notify_service):
                 event_info["status"] = "already_sent"
-                events_report.append(event_info)
                 continue
 
             prefer = resolve_mode_preference(event, bike_list, nobike_list, tag_bike, tag_transit)
             event_info["prefer"] = prefer
-            arrival_local = start_local - timedelta(minutes=buffer_min)
-            trip = await self.client.async_travel_time(
-                address=str(event.get("location") or ""),
-                arrival_local=arrival_local,
-                home_lat=home_lat,
-                home_lon=home_lon,
-                prefer=prefer,
-                router=router,
-                bike_factor=get_bike_factor(self.hass, cfg),
-            )
+            entry["trip_args"] = {
+                "address": str(event.get("location") or ""),
+                "arrival_local": start_local - timedelta(minutes=buffer_min),
+                "prefer": prefer,
+                "bike_factor": get_bike_factor(self.hass, cfg),
+            }
 
+        waiting_for_trip = [entry for entry in planned if entry["trip_args"] is not None]
+        if waiting_for_trip:
+            results = await asyncio.gather(
+                *[
+                    self.client.async_travel_time(
+                        home_lat=home_lat, home_lon=home_lon, router=router, **entry["trip_args"]
+                    )
+                    for entry in waiting_for_trip
+                ],
+                return_exceptions=True,
+            )
+            for entry, result in zip(waiting_for_trip, results):
+                # A trip that blew up is the same failure it was when the call
+                # was awaited in the loop: this event reports an API error and
+                # the others are planned anyway.
+                entry["trip"] = {"error": ERROR_API_ERROR} if isinstance(result, BaseException) else result
+
+        for entry in planned:
+            event = entry["event"]
+            start_local = entry["start_local"]
+            event_info = entry["event_info"]
+            key = entry["key"]
+
+            if entry["trip_args"] is None:
+                events_report.append(event_info)
+                continue
+
+            trip = entry["trip"]
             error_code = trip.get("error")
             leave_at_iso = trip.get("leave_at_iso")
             if error_code or not leave_at_iso:
